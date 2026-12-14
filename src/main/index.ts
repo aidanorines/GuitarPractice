@@ -1,50 +1,46 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, type FileFilter } from 'electron'
-import { readFile } from 'node:fs/promises'
-import { basename, join, normalize, sep } from 'node:path'
+import { app, BrowserWindow, net, protocol } from 'electron'
+import { stat } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { AUDIO_EXTENSIONS, GP_EXTENSIONS } from '../shared/formats'
+import { registerIpc } from './ipc'
+import { isInside } from './paths'
 
 // The packaged renderer is served from app://renderer/ instead of file://.
 // alphaTab needs fetch/XHR, module workers and an audio worklet, and none of those
 // work reliably from a file:// origin. A standard, secure scheme behaves like https.
 const APP_SCHEME = 'app'
-const RENDERER_ROOT = join(__dirname, '../renderer')
+const APP_HOST = 'renderer'
+const RENDERER_ROOT = resolve(__dirname, '../renderer')
 
 protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
 ])
 
-const withoutDot = (ext: string): string => ext.slice(1)
+let mainWindow: BrowserWindow | null = null
 
-const FILE_FILTERS: Record<'gp' | 'audio', FileFilter[]> = {
-  gp: [{ name: 'Guitar Pro', extensions: GP_EXTENSIONS.map(withoutDot) }],
-  audio: [{ name: 'Audio', extensions: AUDIO_EXTENSIONS.map(withoutDot) }]
+async function isFile(p: string): Promise<boolean> {
+  try {
+    return (await stat(p)).isFile()
+  } catch {
+    return false
+  }
 }
-
-type FileKind = keyof typeof FILE_FILTERS
 
 function registerAppProtocol(): void {
-  protocol.handle(APP_SCHEME, (request) => {
-    const { pathname } = new URL(request.url)
-    const filePath = normalize(join(RENDERER_ROOT, decodeURIComponent(pathname)))
-    if (!filePath.startsWith(RENDERER_ROOT + sep)) {
-      return new Response('Forbidden', { status: 403 })
-    }
-    return net.fetch(pathToFileURL(filePath).toString())
-  })
-}
+  protocol.handle(APP_SCHEME, async (request) => {
+    const url = new URL(request.url)
+    if (url.host !== APP_HOST) return new Response('Not found', { status: 404 })
 
-function registerIpc(): void {
-  ipcMain.handle('file:open', async (event, kind: FileKind) => {
-    const window = BrowserWindow.fromWebContents(event.sender)
-    if (!window || !(kind in FILE_FILTERS)) return null
-    const result = await dialog.showOpenDialog(window, {
-      properties: ['openFile'],
-      filters: FILE_FILTERS[kind]
-    })
-    if (result.canceled || result.filePaths.length === 0) return null
-    const path = result.filePaths[0]
-    return { name: basename(path), data: await readFile(path) }
+    let pathname: string
+    try {
+      pathname = decodeURIComponent(url.pathname)
+    } catch {
+      return new Response('Bad request', { status: 400 })
+    }
+    const filePath = resolve(join(RENDERER_ROOT, pathname))
+    if (filePath !== RENDERER_ROOT && !isInside(RENDERER_ROOT, filePath)) return new Response('Forbidden', { status: 403 })
+    if (!(await isFile(filePath))) return new Response('Not found', { status: 404 }) // also rejects directories
+    return net.fetch(pathToFileURL(filePath).toString())
   })
 }
 
@@ -60,18 +56,22 @@ function createWindow(): void {
     }
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.on('closed', () => {
+    mainWindow = null
+  })
+  mainWindow = window
 
   const devServerUrl = process.env['ELECTRON_RENDERER_URL']
   if (devServerUrl) {
     void window.loadURL(devServerUrl)
   } else {
-    void window.loadURL(`${APP_SCHEME}://renderer/index.html`)
+    void window.loadURL(`${APP_SCHEME}://${APP_HOST}/index.html`)
   }
 }
 
 app.whenReady().then(() => {
   registerAppProtocol()
-  registerIpc()
+  registerIpc(() => mainWindow)
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

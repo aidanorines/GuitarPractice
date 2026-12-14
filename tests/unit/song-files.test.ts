@@ -1,0 +1,165 @@
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { attachAudio, loadSong, saveSidecarFor } from '../../src/main/song-files'
+import { defaultSidecar, parseSidecar, serializeSidecar } from '../../src/shared/sidecar'
+
+const OUTSIDE = 'Path is outside the library folder'
+
+describe('song files', () => {
+  let root: string
+  let outside: string
+  let gp: string
+  let sidecar: string
+
+  const readSidecarOnDisk = async () => parseSidecar(await readFile(sidecar, 'utf8')).sidecar
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'song-root-'))
+    outside = await mkdtemp(path.join(tmpdir(), 'song-outside-'))
+    await mkdir(path.join(root, 'Band'))
+    gp = path.join(root, 'Band', 'Song.gp5')
+    sidecar = path.join(root, 'Band', 'Song.practice.json')
+    await writeFile(gp, Buffer.from([1, 2, 3]))
+  })
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true })
+    await rm(outside, { recursive: true, force: true })
+  })
+
+  describe('loadSong', () => {
+    it('returns the tab bytes with a default sidecar and no audio when nothing else exists', async () => {
+      const song = await loadSong(root, gp)
+      expect([...song.gp]).toEqual([1, 2, 3])
+      expect(song.audio).toBeNull()
+      expect(song.sidecar).toEqual(defaultSidecar())
+      expect(song.corrupt).toBe(false)
+    })
+
+    it('finds same-name audio next to the tab', async () => {
+      await writeFile(path.join(root, 'Band', 'Song.mp3'), Buffer.from([9, 8]))
+      expect([...(await loadSong(root, gp)).audio!]).toEqual([9, 8])
+    })
+
+    it('uses the audio file the sidecar names, relative to the song folder', async () => {
+      await mkdir(path.join(root, 'audio'))
+      await writeFile(path.join(root, 'audio', 'take.wav'), Buffer.from([7]))
+      await writeFile(sidecar, serializeSidecar({ ...defaultSidecar(), audioFile: '../audio/take.wav' }))
+      const song = await loadSong(root, gp)
+      expect([...song.audio!]).toEqual([7])
+      expect(song.sidecar.audioFile).toBe('../audio/take.wav')
+    })
+
+    it('reports a corrupt sidecar and falls back to defaults', async () => {
+      await writeFile(sidecar, '{ broken')
+      const song = await loadSong(root, gp)
+      expect(song.corrupt).toBe(true)
+      expect(song.sidecar).toEqual(defaultSidecar())
+    })
+
+    it('returns audio null, without throwing, when the sidecar points outside with ..', async () => {
+      await writeFile(path.join(outside, 'secret.mp3'), Buffer.from([1]))
+      const relative = path.relative(path.join(root, 'Band'), path.join(outside, 'secret.mp3'))
+      await writeFile(sidecar, serializeSidecar({ ...defaultSidecar(), audioFile: relative }))
+      expect((await loadSong(root, gp)).audio).toBeNull()
+    })
+
+    it('returns audio null when the sidecar names an absolute path outside the root', async () => {
+      const secret = path.join(outside, 'secret.mp3')
+      await writeFile(secret, Buffer.from([1]))
+      await writeFile(sidecar, serializeSidecar({ ...defaultSidecar(), audioFile: secret }))
+      expect((await loadSong(root, gp)).audio).toBeNull()
+    })
+
+    it('rejects a tab path outside the root and a non-guitar-pro file', async () => {
+      await writeFile(path.join(outside, 'x.gp'), 'x')
+      await expect(loadSong(root, path.join(outside, 'x.gp'))).rejects.toThrow(OUTSIDE)
+      await writeFile(path.join(root, 'notes.txt'), 'x')
+      await expect(loadSong(root, path.join(root, 'notes.txt'))).rejects.toThrow('Not a Guitar Pro file')
+    })
+  })
+
+  describe('saveSidecarFor', () => {
+    it('writes the sidecar next to the tab', async () => {
+      await saveSidecarFor(root, gp, { ...defaultSidecar(), audioFile: 'Song.mp3' })
+      expect((await readSidecarOnDisk()).audioFile).toBe('Song.mp3')
+    })
+
+    it('normalises untrusted data instead of writing it as given', async () => {
+      const hostile = { audioFile: null, evil: 'x', syncPoints: 'nope', practice: { speed: 99, extra: 1 } }
+      await saveSidecarFor(root, gp, hostile as never)
+      const text = await readFile(sidecar, 'utf8')
+      expect(text).not.toContain('evil')
+      expect(text).not.toContain('extra')
+      expect((await readSidecarOnDisk()).practice.speed).toBe(1)
+    })
+
+    it('rejects an audioFile that resolves outside the root', async () => {
+      const escape = path.relative(path.join(root, 'Band'), path.join(outside, 'a.mp3'))
+      await expect(saveSidecarFor(root, gp, { ...defaultSidecar(), audioFile: escape })).rejects.toThrow(OUTSIDE)
+      await expect(
+        saveSidecarFor(root, gp, { ...defaultSidecar(), audioFile: path.join(outside, 'a.mp3') })
+      ).rejects.toThrow(OUTSIDE)
+      expect(await readdir(path.join(root, 'Band'))).toEqual(['Song.gp5'])
+    })
+
+    it('rejects a tab path outside the root', async () => {
+      await expect(saveSidecarFor(root, path.join(outside, 'x.gp'), defaultSidecar())).rejects.toThrow(OUTSIDE)
+      expect(await readdir(outside)).toEqual([])
+    })
+
+    it('backs up a corrupt sidecar before replacing it', async () => {
+      await writeFile(sidecar, '{ broken')
+      await saveSidecarFor(root, gp, defaultSidecar())
+      expect(await readFile(sidecar + '.bak', 'utf8')).toBe('{ broken')
+    })
+  })
+
+  describe('attachAudio', () => {
+    it('stores the path relative to the sidecar, with forward slashes, and returns it', async () => {
+      await mkdir(path.join(root, 'Band', 'takes'))
+      const picked = path.join(root, 'Band', 'takes', 'a.mp3')
+      await writeFile(picked, 'x')
+      expect(await attachAudio(root, gp, picked)).toBe('takes/a.mp3')
+      expect((await readSidecarOnDisk()).audioFile).toBe('takes/a.mp3')
+    })
+
+    it('can point at audio in a parent folder that is still inside the root', async () => {
+      const picked = path.join(root, 'a.mp3')
+      await writeFile(picked, 'x')
+      expect(await attachAudio(root, gp, picked)).toBe('../a.mp3')
+    })
+
+    it('keeps the rest of an existing sidecar', async () => {
+      const existing = { ...defaultSidecar(), syncPoints: [{ barIndex: 1, barPosition: 0, barOccurence: 0, millisecondOffset: 500 }] }
+      await writeFile(sidecar, serializeSidecar(existing))
+      const picked = path.join(root, 'Band', 'a.mp3')
+      await writeFile(picked, 'x')
+      await attachAudio(root, gp, picked)
+      expect((await readSidecarOnDisk()).syncPoints).toEqual(existing.syncPoints)
+    })
+
+    it('returns null and writes nothing when the file is outside the root', async () => {
+      const picked = path.join(outside, 'a.mp3')
+      await writeFile(picked, 'x')
+      expect(await attachAudio(root, gp, picked)).toBeNull()
+      expect(await readdir(path.join(root, 'Band'))).toEqual(['Song.gp5'])
+    })
+
+    it('rejects a file that is not audio', async () => {
+      const picked = path.join(root, 'Band', 'notes.txt')
+      await writeFile(picked, 'x')
+      await expect(attachAudio(root, gp, picked)).rejects.toThrow('Not an audio file')
+    })
+
+    it('backs up a corrupt sidecar before attaching', async () => {
+      await writeFile(sidecar, '{ broken')
+      const picked = path.join(root, 'Band', 'a.mp3')
+      await writeFile(picked, 'x')
+      await attachAudio(root, gp, picked)
+      expect(await readFile(sidecar + '.bak', 'utf8')).toBe('{ broken')
+      expect((await readSidecarOnDisk()).audioFile).toBe('a.mp3')
+    })
+  })
+})

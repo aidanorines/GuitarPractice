@@ -6,20 +6,11 @@ import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promi
 import path from 'node:path'
 import { AUDIO_EXTENSIONS, GP_EXTENSIONS } from '../shared/formats'
 import { parseSidecar, type Sidecar } from '../shared/sidecar'
+import type { ScanResult, SongEntry, SongStatus } from '../shared/songs'
+import { sidecarPathFor } from './paths'
 
-export type SongStatus = 'tab-only' | 'audio-not-synced' | 'synced' | 'unreadable'
+export type { ScanResult, SongEntry, SongStatus }
 
-export interface SongEntry {
-  gpPath: string
-  audioPath: string | null
-  sidecarPath: string
-  title: string
-  artist: string
-  tuning: string
-  status: SongStatus
-}
-
-const SIDECAR_SUFFIX = '.practice.json'
 const CACHE_VERSION = 1
 
 /**
@@ -44,6 +35,21 @@ export function findAudio(gpPath: string, sidecar: Sidecar | null, existing: Set
   return null
 }
 
+/** Finds one song's audio by checking the candidate files directly, for callers that have no folder listing. */
+export async function locateAudio(gpPath: string, sidecar: Sidecar | null): Promise<string | null> {
+  const dir = path.dirname(gpPath)
+  const stem = path.basename(gpPath, path.extname(gpPath))
+  const candidates = AUDIO_EXTENSIONS.flatMap((ext) =>
+    [ext, ext.toUpperCase()].map((spelling) => path.resolve(dir, stem + spelling))
+  )
+  if (sidecar?.audioFile) candidates.push(path.resolve(dir, sidecar.audioFile))
+  const existing = new Set<string>()
+  for (const candidate of candidates) {
+    if (await isFile(candidate)) existing.add(candidate)
+  }
+  return findAudio(gpPath, sidecar, existing)
+}
+
 /** 'unreadable' is not computed here: scanLibrary sets it when the tab fails to load. */
 export function songStatus(audioPath: string | null, syncPointCount: number, embeddedSynced: boolean): SongStatus {
   if (embeddedSynced) return 'synced'
@@ -62,10 +68,7 @@ interface SongMeta {
 
 type MetaCache = Map<string, SongMeta>
 
-export async function scanLibrary(
-  root: string,
-  cacheFile: string
-): Promise<{ ok: true; songs: SongEntry[] } | { ok: false; reason: 'missing-folder' }> {
+export async function scanLibrary(root: string, cacheFile: string): Promise<ScanResult> {
   if (!(await isDirectory(root))) return { ok: false, reason: 'missing-folder' }
 
   const oldCache = await loadCache(cacheFile)
@@ -79,7 +82,7 @@ export async function scanLibrary(
       if (!GP_EXTENSIONS.includes(path.extname(name).toLowerCase())) continue
       const gpPath = path.resolve(folder.dir, name)
       const stem = path.basename(name, path.extname(name))
-      const sidecarPath = path.join(folder.dir, stem + SIDECAR_SUFFIX)
+      const sidecarPath = sidecarPathFor(gpPath)
 
       const meta = await readMeta(gpPath, oldCache.get(gpPath))
       if (meta === null) continue // vanished mid-scan

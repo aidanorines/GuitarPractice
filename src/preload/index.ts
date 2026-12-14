@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { Api } from '../shared/api'
 
 export interface PickedFile {
   name: string
@@ -9,8 +10,18 @@ export interface SpikeApi {
   openFile(kind: 'gp' | 'audio'): Promise<PickedFile | null>
 }
 
-const api: SpikeApi = {
+const spike: SpikeApi = {
   openFile: (kind) => ipcRenderer.invoke('file:open', kind)
 }
 
-contextBridge.exposeInMainWorld('spike', api)
+const api: Api = {
+  getLibraryRoot: () => ipcRenderer.invoke('library:getRoot'),
+  chooseLibraryRoot: () => ipcRenderer.invoke('library:chooseRoot'),
+  scanLibrary: () => ipcRenderer.invoke('library:scan'),
+  readSong: (gpPath) => ipcRenderer.invoke('song:read', gpPath),
+  saveSidecar: (gpPath, s) => ipcRenderer.invoke('song:saveSidecar', gpPath, s),
+  chooseAudio: (gpPath) => ipcRenderer.invoke('song:chooseAudio', gpPath)
+}
+
+contextBridge.exposeInMainWorld('spike', spike)
+contextBridge.exposeInMainWorld('api', api)
