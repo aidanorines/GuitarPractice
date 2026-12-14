@@ -1,0 +1,41 @@
+{
+  "name": "guitar-practice",
+  "version": "0.1.0",
+  "description": "Local guitar practice app: Guitar Pro tabs synced to your own recordings",
+  "private": true,
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "pack": "npm run build && electron-builder --dir",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "spike:syncpoints": "node scripts/spike-syncpoints.mjs"
+  },
+  "build": {
+    "appId": "local.guitarpractice",
+    "productName": "GuitarPractice",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "dir"
+    }
+  },
+  "devDependencies": {
+    "@coderline/alphatab": "^1.9.0",
+    "@coderline/alphatab-vite": "^1.9.0",
+    "@types/node": "^26.6.12",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

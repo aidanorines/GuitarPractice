@@ -4,3 +4,5 @@ dist/
 release/
 .superpowers/
 *.log
+src/renderer/public/font/
+src/renderer/public/soundfont/
