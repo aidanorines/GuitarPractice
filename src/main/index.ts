@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, net, protocol, type FileFilter } f
 import { readFile } from 'node:fs/promises'
 import { basename, join, normalize, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { AUDIO_EXTENSIONS, GP_EXTENSIONS } from '../shared/formats'
 
 // The packaged renderer is served from app://renderer/ instead of file://.
 // alphaTab needs fetch/XHR, module workers and an audio worklet, and none of those
@@ -13,9 +14,11 @@ protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
 ])
 
+const withoutDot = (ext: string): string => ext.slice(1)
+
 const FILE_FILTERS: Record<'gp' | 'audio', FileFilter[]> = {
-  gp: [{ name: 'Guitar Pro', extensions: ['gp', 'gp3', 'gp4', 'gp5', 'gpx', 'xml', 'musicxml', 'mxl'] }],
-  audio: [{ name: 'Audio', extensions: ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'] }]
+  gp: [{ name: 'Guitar Pro', extensions: GP_EXTENSIONS.map(withoutDot) }],
+  audio: [{ name: 'Audio', extensions: AUDIO_EXTENSIONS.map(withoutDot) }]
 }
 
 type FileKind = keyof typeof FILE_FILTERS

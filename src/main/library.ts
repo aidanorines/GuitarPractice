@@ -4,6 +4,7 @@
 import * as alphaTab from '@coderline/alphatab'
 import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { AUDIO_EXTENSIONS, GP_EXTENSIONS } from '../shared/formats'
 import { parseSidecar, type Sidecar } from '../shared/sidecar'
 
 export type SongStatus = 'tab-only' | 'audio-not-synced' | 'synced' | 'unreadable'
@@ -18,9 +19,6 @@ export interface SongEntry {
   status: SongStatus
 }
 
-const GP_EXTENSIONS = new Set(['.gp', '.gp5'])
-// Order is the preference when several same-name audio files exist.
-const AUDIO_EXTENSIONS = ['.mp3', '.m4a', '.wav', '.flac', '.ogg', '.aac']
 const SIDECAR_SUFFIX = '.practice.json'
 const CACHE_VERSION = 1
 
@@ -78,7 +76,7 @@ export async function scanLibrary(
   for await (const folder of walk(root)) {
     const folderFiles = new Set(folder.files.map((name) => path.resolve(folder.dir, name)))
     for (const name of folder.files) {
-      if (!GP_EXTENSIONS.has(path.extname(name).toLowerCase())) continue
+      if (!GP_EXTENSIONS.includes(path.extname(name).toLowerCase())) continue
       const gpPath = path.resolve(folder.dir, name)
       const stem = path.basename(name, path.extname(name))
       const sidecarPath = path.join(folder.dir, stem + SIDECAR_SUFFIX)

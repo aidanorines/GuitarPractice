@@ -100,16 +100,23 @@ describe('songStatus', () => {
 })
 
 describe('scanLibrary', () => {
-  it('finds .gp and .gp5 files in nested folders and ignores other files', async () => {
+  it('finds every Guitar Pro extension in nested folders and ignores other files', async () => {
     await put('a.gp', buildGpBytes({ title: 'A', artist: 'X', tuning: STANDARD }))
     await put('deep/er/b.gp5', 'not really a gp5')
+    await put('c.gp3', 'not really a gp3')
+    await put('deep/d.gp4', 'not really a gp4')
+    await put('e.gpx', 'not really a gpx')
+    await put('upper/F.GP5', 'not really a gp5')
     await put('notes.txt')
     await put('a.mp3')
+    await put('a.aac')
     await put('a.practice.json', serializeSidecar(defaultSidecar()))
     const res = await scanLibrary(root, cacheFile())
     expect(res.ok).toBe(true)
     if (!res.ok) return
-    expect(res.songs.map((s) => path.relative(root, s.gpPath)).sort()).toEqual(['a.gp', path.join('deep', 'er', 'b.gp5')])
+    expect(res.songs.map((s) => path.relative(root, s.gpPath)).sort()).toEqual(
+      ['a.gp', 'c.gp3', path.join('deep', 'd.gp4'), path.join('deep', 'er', 'b.gp5'), 'e.gpx', path.join('upper', 'F.GP5')].sort()
+    )
   })
 
   it('reads title, artist and tuning, and pairs same-name audio', async () => {
