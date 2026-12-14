@@ -11,6 +11,9 @@ import { isTrustedRendererUrl } from './sender'
 import { loadSettings, saveSettings } from './settings'
 import { attachAudio, loadSong, saveSidecarFor } from './song-files'
 
+// The renderer reaches the Vite dev server only when running unpackaged.
+const devServerUrl = (): string | undefined => (app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'])
+
 const withoutDot = (ext: string): string => ext.slice(1)
 
 const FILE_FILTERS: Record<'gp' | 'audio', FileFilter[]> = {
@@ -31,7 +34,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
       event.sender === window.webContents &&
       frame !== null &&
       frame.parent === null &&
-      isTrustedRendererUrl(frame.url, process.env['ELECTRON_RENDERER_URL'])
+      isTrustedRendererUrl(frame.url, devServerUrl())
     if (!trusted) throw new Error('Untrusted IPC sender')
     return window
   }
@@ -75,15 +78,20 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
       filters: FILE_FILTERS.audio
     })
     if (result.canceled || result.filePaths.length === 0) return null
-    const stored = await attachAudio(root, gpPath, result.filePaths[0])
-    if (stored === null) {
-      await dialog.showMessageBox(window, {
-        type: 'info',
-        message: 'Put the audio file inside your library folder',
-        detail: `Pick a file under ${root}, or copy the recording there first.`
-      })
-    }
-    return stored
+    const attached = await attachAudio(root, gpPath, result.filePaths[0])
+    if ('audioFile' in attached) return attached.audioFile
+    await dialog.showMessageBox(window, {
+      type: 'info',
+      message:
+        attached.rejected === 'outside-library'
+          ? 'Put the audio file inside your library folder'
+          : 'That is not an audio file',
+      detail:
+        attached.rejected === 'outside-library'
+          ? `Pick a file under ${root}, or copy the recording there first.`
+          : `Pick one of: ${AUDIO_EXTENSIONS.join(' ')}`
+    })
+    return null
   })
 
   // Spike bench only (src/renderer/spike.ts). Removed together with the bench.

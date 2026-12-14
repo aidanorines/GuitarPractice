@@ -61,7 +61,7 @@ function createWindow(): void {
   })
   mainWindow = window
 
-  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
+  const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL']
   if (devServerUrl) {
     void window.loadURL(devServerUrl)
   } else {

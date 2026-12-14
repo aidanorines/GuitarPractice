@@ -20,8 +20,9 @@ export interface LoadedSong {
 export async function loadSong(root: string, gpPath: unknown): Promise<LoadedSong> {
   const gp = resolveGpPath(root, gpPath)
   const { sidecar, corrupt } = await readSidecarFile(sidecarPathFor(gp))
-  // A hand-edited sidecar can name any file. Audio outside the library is dropped rather than read.
-  const audioPath = await locateAudio(gp, sidecar)
+  // A hand-edited sidecar can name any file. locateAudio never touches one outside the library,
+  // and the check below keeps the read honest if that ever changes.
+  const audioPath = await locateAudio(root, gp, sidecar)
   const audio = audioPath !== null && isInside(root, audioPath) ? await readFile(audioPath) : null
   return { gp: await readFile(gp), audio, sidecar, corrupt }
 }
@@ -29,25 +30,29 @@ export async function loadSong(root: string, gpPath: unknown): Promise<LoadedSon
 /** Saves a sidecar sent by the renderer. The data is untrusted, so it is normalised before writing. */
 export async function saveSidecarFor(root: string, gpPath: unknown, data: unknown): Promise<void> {
   const gp = resolveGpPath(root, gpPath)
-  const { sidecar } = parseSidecar(JSON.stringify(data))
+  const { sidecar, corrupt } = parseSidecar(JSON.stringify(data))
+  if (corrupt) throw new Error('Invalid sidecar data') // never replace a good sidecar with defaults
   if (sidecar.audioFile !== null) assertInside(root, path.resolve(path.dirname(gp), sidecar.audioFile))
   await writeSidecarSafe(sidecarPathFor(gp), sidecar)
 }
 
+export type AttachResult = { audioFile: string } | { rejected: 'outside-library' | 'not-audio' }
+
 /**
  * Points the song at an audio file the user picked and saves that. Returns the stored path
- * (relative to the sidecar, forward slashes), or null if the file is outside the library.
+ * (relative to the sidecar, forward slashes), or says why the pick was refused. A refused pick is
+ * the user's mistake, not an error, so it is reported rather than thrown.
  */
-export async function attachAudio(root: string, gpPath: unknown, pickedPath: string): Promise<string | null> {
+export async function attachAudio(root: string, gpPath: unknown, pickedPath: string): Promise<AttachResult> {
   const gp = resolveGpPath(root, gpPath)
-  if (!AUDIO_EXTENSIONS.includes(path.extname(pickedPath).toLowerCase())) throw new Error('Not an audio file')
-  if (!isInside(root, pickedPath)) return null
+  if (!isInside(root, pickedPath)) return { rejected: 'outside-library' }
+  if (!AUDIO_EXTENSIONS.includes(path.extname(pickedPath).toLowerCase())) return { rejected: 'not-audio' }
 
   const sidecarPath = sidecarPathFor(gp)
   const { sidecar } = await readSidecarFile(sidecarPath)
   const audioFile = path.relative(path.dirname(sidecarPath), pickedPath).split(path.sep).join('/')
   await writeSidecarSafe(sidecarPath, { ...sidecar, audioFile })
-  return audioFile
+  return { audioFile }
 }
 
 /**

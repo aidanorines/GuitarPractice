@@ -11,7 +11,13 @@ export interface Settings {
 export async function loadSettings(file: string): Promise<Settings> {
   try {
     const raw: unknown = JSON.parse(await readFile(file, 'utf8'))
-    if (typeof raw === 'object' && raw !== null && 'libraryRoot' in raw && typeof raw.libraryRoot === 'string') {
+    if (
+      typeof raw === 'object' &&
+      raw !== null &&
+      'libraryRoot' in raw &&
+      typeof raw.libraryRoot === 'string' &&
+      path.isAbsolute(raw.libraryRoot) // a relative folder would resolve against whatever the working directory is
+    ) {
       return { libraryRoot: raw.libraryRoot }
     }
   } catch {

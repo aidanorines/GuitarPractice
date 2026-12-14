@@ -7,7 +7,7 @@ import path from 'node:path'
 import { AUDIO_EXTENSIONS, GP_EXTENSIONS } from '../shared/formats'
 import { parseSidecar, type Sidecar } from '../shared/sidecar'
 import type { ScanResult, SongEntry, SongStatus } from '../shared/songs'
-import { sidecarPathFor } from './paths'
+import { isInside, sidecarPathFor } from './paths'
 
 export type { ScanResult, SongEntry, SongStatus }
 
@@ -35,8 +35,12 @@ export function findAudio(gpPath: string, sidecar: Sidecar | null, existing: Set
   return null
 }
 
-/** Finds one song's audio by checking the candidate files directly, for callers that have no folder listing. */
-export async function locateAudio(gpPath: string, sidecar: Sidecar | null): Promise<string | null> {
+/**
+ * Finds one song's audio by checking the candidate files directly, for callers that have no folder
+ * listing. Only candidates inside `root` are ever touched: a sidecar can be hand-edited to name a
+ * network share or device path, and merely checking whether that exists would contact it.
+ */
+export async function locateAudio(root: string, gpPath: string, sidecar: Sidecar | null): Promise<string | null> {
   const dir = path.dirname(gpPath)
   const stem = path.basename(gpPath, path.extname(gpPath))
   const candidates = AUDIO_EXTENSIONS.flatMap((ext) =>
@@ -45,7 +49,7 @@ export async function locateAudio(gpPath: string, sidecar: Sidecar | null): Prom
   if (sidecar?.audioFile) candidates.push(path.resolve(dir, sidecar.audioFile))
   const existing = new Set<string>()
   for (const candidate of candidates) {
-    if (await isFile(candidate)) existing.add(candidate)
+    if (isInside(root, candidate) && (await isFile(candidate))) existing.add(candidate)
   }
   return findAudio(gpPath, sidecar, existing)
 }
@@ -92,9 +96,10 @@ export async function scanLibrary(root: string, cacheFile: string): Promise<Scan
       const sidecar = await readSidecar(sidecarPath)
       const existing = new Set(folderFiles)
       if (sidecar?.audioFile) {
-        // The sidecar may name audio outside this folder, so it is not in the listing.
+        // The sidecar may name audio outside this folder, so it is not in the listing. Outside the
+        // library it is not checked at all (see locateAudio).
         const chosen = path.resolve(folder.dir, sidecar.audioFile)
-        if (await isFile(chosen)) existing.add(chosen)
+        if (isInside(root, chosen) && (await isFile(chosen))) existing.add(chosen)
       }
       const audioPath = findAudio(gpPath, sidecar, existing)
 

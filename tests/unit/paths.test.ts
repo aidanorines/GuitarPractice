@@ -79,6 +79,11 @@ describe('resolveGpPath', () => {
       expect(() => resolveGpPath(root, path.join(root, name))).toThrow('Not a Guitar Pro file')
     }
   })
+  it('rejects a stream suffix, which would address an alternate data stream of the file', () => {
+    expect(() => resolveGpPath(root, path.join(root, 'Song.gp5:x.gp5'))).toThrow('Invalid path')
+    expect(() => resolveGpPath(root, path.join(root, 'Song.gp5:x:$DATA.gp5'))).toThrow('Invalid path')
+    expect(() => resolveGpPath(root, path.join(root, 'sub:dir', 'Song.gp5'))).toThrow('Invalid path')
+  })
   it('rejects anything but a string', () => {
     expect(() => resolveGpPath(root, 42 as unknown as string)).toThrow('Path is outside the library folder')
     expect(() => resolveGpPath(root, undefined as unknown as string)).toThrow('Path is outside the library folder')

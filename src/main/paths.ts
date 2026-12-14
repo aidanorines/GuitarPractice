@@ -19,10 +19,15 @@ function comparable(p: string): string {
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved
 }
 
-/** Throws unless `p` is inside `root`. Returns the resolved path. */
+/**
+ * Throws unless `p` is inside `root`. Returns the resolved path. A ':' anywhere below the root is
+ * refused too: on Windows it names an alternate data stream (`Song.gp5:x`), not a file.
+ */
 export function assertInside(root: string, p: unknown): string {
   if (typeof p !== 'string' || !isInside(root, p)) throw new Error(OUTSIDE_MESSAGE)
-  return path.resolve(p)
+  const resolved = path.resolve(p)
+  if (path.relative(root, resolved).includes(':')) throw new Error('Invalid path')
+  return resolved
 }
 
 /** Validates a Guitar Pro path from the renderer: inside the library and a known tab extension. */
