@@ -60,7 +60,16 @@ Guitar Pro 8 files with embedded audio and sync data play with no extra code.
 ### Media Sync Editor
 This is the editor in the alphaTab Playground: drag markers on a waveform, auto-generate a first set, and export them as code or alphaTex. It is not a reusable component, so we build our own and use it as the model for how ours behaves.
 
-## Open questions, to settle with a spike before building on them
+## Spike results (Task 1, 2026-12-13, alphaTab 1.9.0, Electron 45)
+1. **Pitch:** in backing-track mode alphaTab's hidden `<audio>` element reported `playbackRate = 0.5` and `preservesPitch = true`. In the source, `BackingTrackPlayer.updatePlaybackSpeed` sets the element's `playbackRate`. So pitch is kept. Not yet confirmed by ear.
+2. **Loop:** `playbackRange` plus `isLooping` wrapped bars 2–4 in backing-track mode, because `checkForFinish` seeks the audio element back to the start. It also worked in external-media and synth modes.
+3. **Count-in: broken with a backing track.** With `countInVolume > 0` in `EnabledBackingTrack`, Play freezes the renderer, stuck in an infinite loop in `MidiFileSequencer.fillMidiEventQueueToEndTime`. The backing-track synth is also a stub, so no clicks would sound anyway. The app plays its own count-in in Recording mode.
+4. **Packaged build:** fonts, soundfont, worker and worklet all load when the renderer is served from a custom `app://` scheme. `file://` was avoided.
+5. **`generateSyncPoints`** returns only the sync points already on the score, in playback order with one entry per bar occurrence, plus an end marker with occurrence −1. With `createNew = true` it gives only the start, the tempo changes and the end marker. It can't produce a per-bar guess by itself.
+- **Also learned:** `playedBeatChanged` doesn't fire in recording modes, so use `playerPositionChanged` with `tickCache.findBeat`. Player times are wall-clock and stretch with speed. `exportFlatSyncPoints()` is ordered by bar, not by playback. `npm install` may skip the Electron binary download; fix it with `node node_modules/electron/install.js`.
+- **Decision:** the app uses `PlayerMode.EnabledBackingTrack` for Recording and `EnabledSynthesizer` for Tab sound.
+
+## Open questions before the spike (answered above)
 1. Does backing-track mode keep pitch when `playbackSpeed` is below 1? Chromium's `<audio>` keeps pitch by default (`preservesPitch`), so it probably does. **Fallback:** `EnabledExternalMedia` with our own `<audio>` element and `preservesPitch = true`.
 2. Do `playbackRange` and `isLooping` work in backing-track mode? Fallback: external-media mode, where our code handles the loop on the media element.
 3. Does count-in work with a backing track?
