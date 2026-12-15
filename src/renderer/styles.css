@@ -1,0 +1,195 @@
+:root {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --text: #1f2328;
+  --muted: #646a73;
+  --border: #d8dadf;
+  --accent: #2b6cb0;
+  --badge-synced-bg: #dcf3e1;
+  --badge-synced-fg: #1d6b34;
+  --badge-audio-bg: #fdf0cc;
+  --badge-audio-fg: #8a5a00;
+  --badge-tab-bg: #e6e8ec;
+  --badge-tab-fg: #4a4f57;
+  --badge-error-bg: #fbe0e0;
+  --badge-error-fg: #a12626;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.button {
+  font: inherit;
+  padding: 6px 14px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Library */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.folder-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.search {
+  font: inherit;
+  width: 260px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.song-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.song-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 10px 14px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.song-row:hover {
+  border-color: var(--accent);
+}
+
+.song-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.song-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.song-meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.song-meta:empty {
+  display: none;
+}
+
+.badge {
+  flex: none;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+}
+
+.badge-synced {
+  color: var(--badge-synced-fg);
+  background: var(--badge-synced-bg);
+}
+
+.badge-audio-not-synced {
+  color: var(--badge-audio-fg);
+  background: var(--badge-audio-bg);
+}
+
+.badge-tab-only {
+  color: var(--badge-tab-fg);
+  background: var(--badge-tab-bg);
+}
+
+.badge-unreadable {
+  color: var(--badge-error-fg);
+  background: var(--badge-error-bg);
+}
+
+.empty {
+  margin: 24px 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.panel {
+  max-width: 480px;
+  margin: 15vh auto 0;
+  padding: 0 16px;
+  text-align: center;
+}
+
+.panel-message {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.panel-detail {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* alphaTab draws the cursors and selection itself but leaves the styling to us (used by the song screen). */
+.at-cursor-bar {
+  background: rgba(255, 242, 0, 0.25);
+}
+
+.at-cursor-beat {
+  background: rgba(64, 64, 255, 0.75);
+  width: 3px;
+}
+
+.at-selection div {
+  background: rgba(64, 64, 255, 0.1);
+}
+
+.at-highlight * {
+  fill: #0078ff;
+  stroke: #0078ff;
+}
