@@ -1,0 +1,64 @@
+# GuitarPractice
+
+A local Windows app for practising guitar. It opens Guitar Pro tabs from a folder on your PC, plays them
+with a built-in sound, and can play your own recording of the song in step with the tab.
+Everything runs offline, and nothing is uploaded.
+
+- Library of the Guitar Pro files in a folder (and its subfolders): `.gp`, `.gp3`, `.gp4`, `.gp5`, `.gpx`
+- Tab view with per-track mute and solo
+- Slow-down from 100% to 50% in 5% steps, loop any bars, optional count-in
+- Play the tab sound or a recording (`.mp3`, `.m4a`, `.wav`, `.flac`, `.ogg`)
+- Sync screen to line the tab's bars up with the recording
+
+## Install
+
+Build the installer (see Development), then run `release/GuitarPractice Setup <version>.exe`.
+It installs for your user only, needs no administrator rights, and lets you pick the folder.
+
+The installer is unsigned, so Windows SmartScreen will warn that it is from an unknown publisher.
+Choose "More info", then "Run anyway". Uninstalling removes the app only. Your settings,
+tabs, recordings and practice files stay where they are.
+
+## First use
+
+1. Press "Choose folder" and pick the folder that holds your Guitar Pro files.
+2. Open a song. A recording with the same name next to the tab (for example `Song.gp5` and `Song.mp3`)
+   is paired automatically. Otherwise press "Pair audio..." and pick an audio file inside the library folder.
+3. Press "Set up sync". Use "Tap along" or drag the markers until the tab follows the recording,
+   then go back. The bars then follow the recording when you play it.
+4. Drag across bars on the tab to loop them.
+
+Keyboard shortcuts, song screen:
+
+| Key | Action |
+| --- | --- |
+| Space | Play or pause |
+| Up / Down | Speed up or down by 5% |
+| L | Loop on or off (the bar at the cursor, or the last loop) |
+| Esc | Clear the loop |
+
+Sync screen: Space plays or pauses, T taps a bar while tapping, Left and Right nudge the focused marker.
+
+## What it saves
+
+Your choices for a song (paired recording, sync markers, speed, loop, muted tracks) go in
+`<name>.practice.json` next to the tab. The app never changes your Guitar Pro or audio files.
+A practice file it cannot read is copied to `<name>.practice.json.bak` before it is replaced.
+The chosen library folder and a scan cache are kept in the app's user-data folder under `%APPDATA%`.
+
+## Development
+
+Needs Node.js. Electron 45, TypeScript and electron-vite.
+
+```
+npm install
+npm run dev         # run with live reload
+npm test            # unit tests
+npm run typecheck
+npm run build       # compile into out/
+npm run pack        # unpacked app in release/win-unpacked
+npm run dist        # Windows installer in release/ (unsigned, nothing is published)
+```
+
+If `npm run dev` says the Electron binary is missing after `npm install`, run
+`node node_modules/electron/install.js`.
