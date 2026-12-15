@@ -22,3 +22,14 @@ export function button(text: string, onClick: () => void, className = 'button'):
 export function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
 }
+
+export function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** Stands in for a screen that has nothing to show. */
+export function messagePanel(message: string, detail: string, onBack: () => void): HTMLElement {
+  const box = el('div', 'panel')
+  box.append(el('p', 'panel-message', message), el('p', 'panel-detail', detail), button('Back', onBack))
+  return box
+}

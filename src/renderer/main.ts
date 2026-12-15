@@ -1,8 +1,8 @@
 // App shell: one root element, one screen at a time.
 import './styles.css'
-import { button, el, fileName } from './dom'
 import { renderLibrary } from './library-view'
 import { renderSong } from './song-view'
+import { renderSync } from './sync-view'
 
 type Cleanup = () => void | Promise<void>
 
@@ -35,12 +35,8 @@ export function showSong(gpPath: string): void {
   show(() => renderSong(root, gpPath, showLibrary, () => showSync(gpPath)))
 }
 
-// Task 7 replaces this placeholder with the sync screen.
 export function showSync(gpPath: string): void {
-  show(() => {
-    root.replaceChildren(el('p', undefined, fileName(gpPath)), el('p', undefined, 'Coming soon'), button('Back', () => showSong(gpPath)))
-    return nothingToClean
-  })
+  show(() => renderSync(root, gpPath, () => showSong(gpPath)))
 }
 
 showLibrary()

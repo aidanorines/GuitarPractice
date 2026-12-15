@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { countInClicks, debouncedSaver, formatTime, ignoresShortcut, stepSpeed } from '../../src/renderer/practice-logic'
+import { countInClicks, debouncedSaver, formatTenths, formatTime, ignoresShortcut, stepSpeed } from '../../src/renderer/practice-logic'
 
 describe('stepSpeed', () => {
   it('moves by 5% without float noise', () => {
@@ -34,6 +34,12 @@ describe('countInClicks', () => {
     const { clicks, seconds } = countInClicks(6, 8, 120, 1)
     expect(clicks.map((c) => c.atSeconds)).toEqual([0, 0.25, 0.5, 0.75, 1, 1.25])
     expect(seconds).toBe(1.5)
+  })
+})
+
+describe('formatTenths', () => {
+  it('adds tenths, and carries them into the seconds', () => {
+    expect([0, 2_400, 59_960, 187_049].map(formatTenths)).toEqual(['0:00.0', '0:02.4', '1:00.0', '3:07.0'])
   })
 })
 

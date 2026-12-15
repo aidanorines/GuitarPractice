@@ -72,3 +72,9 @@ export function formatTime(ms: number): string {
   const seconds = Math.max(0, Math.floor(Math.round(ms) / 1000)) // whole ms first: 5999.999 is 6 s
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
+
+/** Like formatTime, with tenths of a second: 0:02.4. */
+export function formatTenths(ms: number): string {
+  const tenths = Math.round(ms / 100)
+  return `${formatTime(Math.floor(tenths / 10) * 1000)}.${tenths % 10}`
+}

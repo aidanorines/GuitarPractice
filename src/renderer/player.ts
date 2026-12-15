@@ -16,6 +16,8 @@ export interface Player {
   sidecar: Sidecar
   /** True if audio was passed in, or the file has its own (Guitar Pro 8). */
   hasRecording: boolean
+  /** False if there were no sync points to use, so the recording just follows the tab's own tempo. */
+  synced: boolean
   /** 'recording' needs hasRecording and is ignored without it. */
   setSource(source: 'recording' | 'tab'): void
   /** An empty list means "not synced": the recording then follows the tab's own tempo from 0:00. */
@@ -32,6 +34,8 @@ export interface Player {
   onPlayingChanged(listener: (playing: boolean) => void): void
   /** The bar played at a tick, or null outside the song or the loop. */
   barAt(tick: number): number | null
+  /** The element that plays the recording. Null with Tab sound, or before the player has loaded. */
+  recordingElement(): HTMLAudioElement | null
   destroy(): void
 }
 
@@ -59,8 +63,7 @@ export async function createPlayer(
     score.backingTrack.rawAudioFile = audio
   }
   const hasRecording = (score.backingTrack?.rawAudioFile?.length ?? 0) > 0
-  if (fitted.syncPoints.length > 0) score.applyFlatSyncPoints(fitted.syncPoints)
-  else if (score.exportFlatSyncPoints().length === 0) score.applyFlatSyncPoints(tabTempoPoints(score))
+  const synced = applyFirstSyncPoints(score, fitted, audio !== null)
 
   let recording = hasRecording && practice.source === 'recording'
   let speed = practice.speed
@@ -173,10 +176,14 @@ export async function createPlayer(
     setPlaying(true)
   }
 
+  function recordingElement(): HTMLAudioElement | null {
+    const output = api.player?.output
+    return output && 'audioElement' in output ? (output.audioElement as HTMLAudioElement) : null
+  }
+
   /** alphaTab never revokes the blob URL it plays a recording from, so each one would keep the audio in memory. */
   function takeRecordingUrl(): string | null {
-    const output = api.player?.output
-    return output && 'audioElement' in output ? (output.audioElement as HTMLAudioElement).src : null
+    return recordingElement()?.src ?? null
   }
 
   function destroy(): void {
@@ -193,6 +200,7 @@ export async function createPlayer(
     score,
     sidecar: fitted,
     hasRecording,
+    synced,
     setSource(source) {
       const wantsRecording = source === 'recording'
       if (wantsRecording === recording || (wantsRecording && !hasRecording)) return
@@ -252,8 +260,21 @@ export async function createPlayer(
     barAt(tick) {
       return api.tickCache?.findBeat(allTracks, tick)?.masterBar.masterBar.index ?? null
     },
+    recordingElement,
     destroy
   }
+}
+
+/**
+ * Puts the sync points to start with on the score: the stored ones, else the file's own, else the tab's tempo.
+ * Returns false for the last. Stored points made for a paired file that is gone do not fit the file's own audio.
+ */
+export function applyFirstSyncPoints(score: alphaTab.model.Score, sidecar: Sidecar, audioFound: boolean): boolean {
+  const pairedFileMissing = sidecar.audioFile !== null && !audioFound
+  if (sidecar.syncPoints.length > 0 && !pairedFileMissing) score.applyFlatSyncPoints(sidecar.syncPoints)
+  const synced = score.exportFlatSyncPoints().length > 0
+  if (!synced) score.applyFlatSyncPoints(tabTempoPoints(score))
+  return synced
 }
 
 /**

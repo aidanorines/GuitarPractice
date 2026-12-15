@@ -3,7 +3,7 @@
 
 import type { Api } from '../shared/api'
 import type { PracticeState, Sidecar } from '../shared/sidecar'
-import { button, el, fileName } from './dom'
+import { button, el, errorText, fileName, messagePanel } from './dom'
 import type { Loop } from './loop'
 import { createLoopSelection } from './loop-selection'
 import { createPlayer } from './player'
@@ -20,10 +20,6 @@ interface Actions {
   sync(): void
   /** The song now has an audio file, so it must be loaded again. */
   reload(): void
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /**
@@ -53,13 +49,7 @@ export async function renderSong(
       if (left) await closeSong()
       else close = closeSong
     } catch (error) {
-      const box = el('div', 'panel')
-      box.append(
-        el('p', 'panel-message', "Can't open this file"),
-        el('p', 'panel-detail', `${fileName(gpPath)}: ${errorText(error)}`),
-        button('Back', onBack)
-      )
-      view.replaceChildren(box)
+      view.replaceChildren(messagePanel("Can't open this file", `${fileName(gpPath)}: ${errorText(error)}`, onBack))
     }
   }
 

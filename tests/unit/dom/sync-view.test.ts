@@ -1,0 +1,188 @@
+// @vitest-environment happy-dom
+import * as alphaTab from '@coderline/alphatab'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Player } from '../../../src/renderer/player'
+import { barLabel } from '../../../src/renderer/sync-markers'
+import { renderSync } from '../../../src/renderer/sync-view'
+import type { Api } from '../../../src/shared/api'
+import { defaultSidecar, type Sidecar } from '../../../src/shared/sidecar'
+
+type Song = Awaited<ReturnType<Api['readSong']>>
+
+// alphaTab's player only runs in a real browser, so these tests use a stand-in around a real score.
+const createPlayer = vi.hoisted(() => vi.fn())
+vi.mock('../../../src/renderer/player', () => ({ createPlayer }))
+
+let root: HTMLElement
+let decoding: Promise<void> | undefined
+const saveSidecar = vi.fn(async (_path: string, _sidecar: Sidecar) => {})
+const onDone = vi.fn()
+const player = {
+  hasRecording: true,
+  synced: false,
+  recordingElement: () => null,
+  setSyncPoints: vi.fn(),
+  onPlayingChanged: vi.fn(),
+  destroy: vi.fn()
+}
+
+beforeEach(() => {
+  root = document.createElement('div')
+  document.body.replaceChildren(root)
+  vi.clearAllMocks()
+  decoding = undefined
+  createPlayer.mockImplementation(async () => {
+    const score = alphaTab.importer.ScoreLoader.loadAlphaTex('\\title "<b>Song</b>" \\tempo 120 . \\ro 3.3.4*4 | \\rc 2 3.3.4*4')
+    const event = { on: (listener: () => void) => listener() }
+    const silent = { on: () => {} }
+    const api = { playerReady: event, playerPositionChanged: silent, error: silent, player: null }
+    return { ...player, api, score } as unknown as Player
+  })
+  vi.stubGlobal(
+    'OfflineAudioContext',
+    class {
+      async decodeAudioData(buffer: ArrayBuffer): Promise<unknown> {
+        if (buffer.byteLength < 10) throw new Error('not audio')
+        await decoding
+        return { numberOfChannels: 1, duration: 10, getChannelData: () => new Float32Array(1000) }
+      }
+    }
+  )
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+function button(label: string): HTMLButtonElement {
+  const found = [...root.querySelectorAll('button')].find((b) => b.textContent === label)
+  if (!found) throw new Error(`no button "${label}"`)
+  return found
+}
+
+function open(song: Partial<Song>): Promise<() => Promise<void>> {
+  const files: Song = { gp: new Uint8Array(1), audio: new Uint8Array(100), sidecar: defaultSidecar(), corrupt: false, ...song }
+  window.api = { readSong: async () => files, saveSidecar } as unknown as Api
+  return renderSync(root, 'C:\\Tabs\\Song.gp', onDone)
+}
+
+describe('renderSync without a usable recording', () => {
+  async function expectDeadEnd(message: string, song: Partial<Song>): Promise<void> {
+    const close = await open(song)
+    expect(root.textContent).toContain(message)
+    button('Back').click()
+    expect(onDone).toHaveBeenCalledTimes(1)
+    await close()
+    expect(saveSidecar).not.toHaveBeenCalled()
+  }
+
+  it('says a paired file is missing', async () => {
+    await expectDeadEnd("Can't find the recording", { audio: null, sidecar: { ...defaultSidecar(), audioFile: 'Gone.mp3' } })
+    expect(root.textContent).toContain('Gone.mp3')
+    expect(createPlayer).not.toHaveBeenCalled()
+  })
+
+  it('says there is no recording', async () => {
+    createPlayer.mockResolvedValueOnce({ ...(await createPlayer()), hasRecording: false })
+    await expectDeadEnd('This song has no recording', { audio: null })
+    expect(player.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('says the recording cannot be read', async () => {
+    await expectDeadEnd("Can't read this recording", { audio: new Uint8Array(1) })
+    expect(player.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('says the tab cannot be opened', async () => {
+    createPlayer.mockRejectedValueOnce(new Error('broken'))
+    await expectDeadEnd("Can't open this file", {})
+  })
+})
+
+describe('renderSync', () => {
+  const mine: Sidecar = {
+    ...defaultSidecar(),
+    audioFile: 'Song.mp3',
+    practice: { speed: 0.7, loop: { startBar: 0, endBar: 1 }, mutedTracks: [0], soloTracks: [], shownTrack: 0, countIn: true, source: 'tab' }
+  }
+  const times = (): number[] => saveSidecar.mock.calls.at(-1)![1].syncPoints.map((p) => p.millisecondOffset)
+  const focusMarker = (index: number): Element => {
+    const marker = root.querySelectorAll<HTMLElement>('.marker')[index]
+    marker.focus()
+    return marker
+  }
+  const press = (target: Element, key: string): boolean => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+
+  it("plays with its own settings and saves the user's", async () => {
+    const close = await open({ sidecar: mine })
+    expect(createPlayer.mock.calls[0][3].practice).toMatchObject({ speed: 1, loop: null, countIn: false, source: 'recording', mutedTracks: [0] })
+    button('Guess from tab tempo').click()
+    await close()
+    expect(saveSidecar).toHaveBeenCalledTimes(1)
+    const [path, sidecar] = saveSidecar.mock.calls[0]
+    expect(path).toBe('C:\\Tabs\\Song.gp')
+    expect(sidecar).toMatchObject({ audioFile: 'Song.mp3', practice: mine.practice })
+    expect(sidecar.syncPoints.map((p) => [p.barIndex, p.barOccurence, p.millisecondOffset])).toEqual([
+      [0, 0, 0],
+      [1, 0, 2000],
+      [0, 1, 4000],
+      [1, 1, 6000]
+    ])
+  })
+
+  it('offers nothing to click until the recording is read', async () => {
+    let finishDecoding = (): void => {}
+    decoding = new Promise((resolve) => (finishDecoding = resolve))
+    const opening = open({})
+    const toolbar = (): HTMLElement => button('Tap along').parentElement!
+    await vi.waitFor(toolbar)
+    expect(toolbar().hidden).toBe(true)
+    finishDecoding()
+    const close = await opening
+    expect(toolbar().hidden).toBe(false)
+    await close()
+  })
+
+  it('saves nothing if nothing changed', async () => {
+    const close = await open({ sidecar: mine })
+    await close()
+    expect(saveSidecar).not.toHaveBeenCalled()
+  })
+
+  it('labels repeats, and shows names as plain text', async () => {
+    const close = await open({})
+    button('Guess from tab tempo').click()
+    expect([...root.querySelectorAll('.marker')].map((m) => m.textContent)).toEqual(['Bar 1', 'Bar 2', 'Bar 1 (2nd)', 'Bar 2 (2nd)'])
+    expect(root.querySelector('b')).toBeNull()
+    await close()
+  })
+
+  it('moves every marker with the first one, until another has been moved', async () => {
+    const close = await open({})
+    button('Guess from tab tempo').click()
+    press(focusMarker(0), 'ArrowRight')
+    expect(root.textContent).toContain('Song starts at 0:00.0')
+    press(focusMarker(2), 'ArrowLeft')
+    press(focusMarker(0), 'ArrowRight')
+    await close()
+    expect(times()).toEqual([20, 2010, 4000, 6010])
+  })
+
+  it('asks before it replaces markers', async () => {
+    const close = await open({})
+    button('Guess from tab tempo').click()
+    press(focusMarker(1), 'ArrowRight')
+    button('Guess from tab tempo').click()
+    button('Cancel').click()
+    expect(player.setSyncPoints).toHaveBeenCalledTimes(2)
+    button('Guess from tab tempo').click()
+    button('Replace').click()
+    await close()
+    expect(times()).toEqual([0, 2000, 4000, 6000])
+  })
+})
+
+describe('barLabel', () => {
+  it('counts the times a bar has played', () => {
+    const label = (barOccurence: number): string => barLabel({ barIndex: 4, barPosition: 0, barOccurence, millisecondOffset: 0 })
+    expect([0, 1, 2, 3, 10, 20].map(label)).toEqual(['Bar 5', 'Bar 5 (2nd)', 'Bar 5 (3rd)', 'Bar 5 (4th)', 'Bar 5 (11th)', 'Bar 5 (21st)'])
+  })
+})
