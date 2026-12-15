@@ -4,5 +4,5 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["vite/client"]
   },
-  "include": ["src/renderer", "src/shared", "tests/unit/library-view.test.ts"]
+  "include": ["src/renderer", "src/shared", "tests/unit/dom"]
 }

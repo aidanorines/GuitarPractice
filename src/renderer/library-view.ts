@@ -77,7 +77,7 @@ export async function renderLibrary(root: HTMLElement, onOpen: (gpPath: string) 
     const retry = el('button', 'button', 'Retry')
     retry.type = 'button'
     retry.addEventListener('click', () => void load())
-    panel('Something went wrong', err instanceof Error ? err.message : String(err), retry)
+    panel('Something went wrong', err instanceof Error ? err.message : String(err), retry, chooseButton())
   }
 
   function showSongs(rootPath: string, songs: SongEntry[]): void {

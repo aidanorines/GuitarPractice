@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderLibrary } from '../../src/renderer/library-view'
-import type { Api } from '../../src/shared/api'
-import type { ScanResult, SongEntry, SongStatus } from '../../src/shared/songs'
+import { renderLibrary } from '../../../src/renderer/library-view'
+import type { Api } from '../../../src/shared/api'
+import type { ScanResult, SongEntry, SongStatus } from '../../../src/shared/songs'
 
 function song(over: Partial<SongEntry> & { gpPath: string }): SongEntry {
   return {
@@ -210,6 +210,8 @@ describe('renderLibrary empty and error states', () => {
       .mockResolvedValue({ ok: true, songs: [song({ gpPath: 'C:/Tabs/x.gp', title: 'Back' })] })
     await show(fakeApi({ scanLibrary: scan }))
     expect(root.textContent).toContain('disk exploded')
+    // Retry alone can't fix a vanished drive, so the user can also pick another folder.
+    expect(button('Choose folder')).toBeTruthy()
 
     button('Retry').click()
     await vi.waitFor(() => expect(rows()).toHaveLength(1))
