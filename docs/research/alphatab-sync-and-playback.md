@@ -69,6 +69,13 @@ This is the editor in the alphaTab Playground: drag markers on a waveform, auto-
 - **Also learned:** `playedBeatChanged` doesn't fire in recording modes, so use `playerPositionChanged` with `tickCache.findBeat`. Player times are wall-clock and stretch with speed. `exportFlatSyncPoints()` is ordered by bar, not by playback. `npm install` may skip the Electron binary download; fix it with `node node_modules/electron/install.js`.
 - **Decision:** the app uses `PlayerMode.EnabledBackingTrack` for Recording and `EnabledSynthesizer` for Tab sound.
 
+## Song screen findings (Task 6, 2026-12-15, alphaTab 1.9.0)
+- **A recording with no sync points is wrong below 100% speed.** `mainTimePositionFromBackingTrack` returns the audio time unchanged when there are no sync points, without dividing by the speed. The app therefore applies `generateSyncPoints(score, true)` (start plus tempo changes) as a 1:1 default. It is never saved. With it, loops and the cursor matched the audio at 60%.
+- **Don't set `api.playbackRange`.** It also draws a beat selection that reaches into the next bar, and the source reads beat bounds that are missing when the beat is not rendered. Set `api.player.playbackRange` and `api.tickCache.playbackRange`, and draw the highlight from `boundsLookup.findMasterBarByIndex(i).visualBounds` after `postRenderFinished`.
+- **Switching modes works in place:** set `settings.player.playerMode`, then call `api.updateSettings()`. Mute, solo and the loop must be applied again on `playerReady`. alphaTab rewinds to 0 right after that event, so apply them in a microtask.
+- alphaTab never revokes the blob URL of a backing track. The app does it on a mode switch and on destroy.
+- `api.destroy()` and `updateSettings()` leave no `<audio>` element behind.
+
 ## Open questions before the spike (answered above)
 1. Does backing-track mode keep pitch when `playbackSpeed` is below 1? Chromium's `<audio>` keeps pitch by default (`preservesPitch`), so it probably does. **Fallback:** `EnabledExternalMedia` with our own `<audio>` element and `preservesPitch = true`.
 2. Do `playbackRange` and `isLooping` work in backing-track mode? Fallback: external-media mode, where our code handles the loop on the media element.

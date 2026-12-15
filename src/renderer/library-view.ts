@@ -2,27 +2,13 @@
 // textContent: titles and file names come from files on disk and are untrusted.
 
 import type { SongEntry, SongStatus } from '../shared/songs'
+import { el, fileName } from './dom'
 
 const BADGES: Record<SongStatus, string> = {
   synced: 'Synced',
   'audio-not-synced': 'Audio, not synced',
   'tab-only': 'Tab only',
   unreadable: "Can't open"
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag)
-  if (className) node.className = className
-  if (text !== undefined) node.textContent = text
-  return node
-}
-
-function fileName(gpPath: string): string {
-  return gpPath.split(/[\\/]/).pop() ?? gpPath
 }
 
 function displayTitle(song: SongEntry): string {

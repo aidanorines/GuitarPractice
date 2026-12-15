@@ -175,7 +175,180 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* alphaTab draws the cursors and selection itself but leaves the styling to us (used by the song screen). */
+/* Song */
+.song {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.song-heading {
+  margin: 0;
+  overflow: hidden;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--badge-audio-fg);
+  background: var(--badge-audio-bg);
+}
+
+.notice:empty {
+  display: none;
+}
+
+.song-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.song-panel {
+  padding: 16px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.panel-heading {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.panel-heading:not(:first-child) {
+  margin-top: 24px;
+}
+
+.panel-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.track-row {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.track-name,
+.track-toggle {
+  padding: 5px 8px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.track-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track-toggle {
+  flex: none;
+  width: 32px;
+  border-color: var(--border);
+}
+
+.track-name:hover,
+.track-toggle:hover {
+  border-color: var(--accent);
+}
+
+.track-name[aria-pressed='true'] {
+  font-weight: 600;
+  background: var(--badge-tab-bg);
+}
+
+.track-toggle[aria-pressed='true'],
+.source-switch .button[aria-pressed='true'] {
+  color: var(--surface);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  min-height: 34px;
+  margin-bottom: 8px;
+}
+
+.speed-slider {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.song-tab {
+  position: relative;
+  overflow: auto;
+  background: var(--surface);
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.play-button {
+  min-width: 84px;
+}
+
+.button:disabled {
+  color: var(--muted);
+  border-color: var(--border);
+  cursor: default;
+  opacity: 0.7;
+}
+
+.position {
+  font-variant-numeric: tabular-nums;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.source-switch {
+  display: flex;
+  gap: 4px;
+}
+
+/* Lies over the tab. Clicks must reach alphaTab underneath. */
+.loop-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.loop-bar {
+  position: absolute;
+  background: rgba(64, 64, 255, 0.12);
+}
+
+/* alphaTab draws the cursors itself but leaves the styling to us. */
 .at-cursor-bar {
   background: rgba(255, 242, 0, 0.25);
 }
@@ -183,10 +356,6 @@ body {
 .at-cursor-beat {
   background: rgba(64, 64, 255, 0.75);
   width: 3px;
-}
-
-.at-selection div {
-  background: rgba(64, 64, 255, 0.1);
 }
 
 .at-highlight * {

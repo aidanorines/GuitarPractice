@@ -25,9 +25,9 @@ export interface Sidecar {
   practice: PracticeState
 }
 
-const MIN_SPEED = 0.5
-const MAX_SPEED = 1
-const SPEED_STEP = 0.05
+export const MIN_SPEED = 0.5
+export const MAX_SPEED = 1
+export const SPEED_STEP = 0.05
 
 export function defaultSidecar(): Sidecar {
   return {
@@ -44,6 +44,13 @@ export function defaultSidecar(): Sidecar {
       source: 'tab'
     }
   }
+}
+
+/** Keeps a speed in range and on a 5% step. */
+export function clampSpeed(speed: number): number {
+  const clamped = Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed))
+  // Divide by the step count rather than multiplying by 0.05 to avoid float noise (0.6000000000000001).
+  return Math.round(clamped / SPEED_STEP) / (1 / SPEED_STEP)
 }
 
 export function serializeSidecar(s: Sidecar): string {
@@ -131,10 +138,7 @@ function pickSyncPoint(p: FlatSyncPoint): FlatSyncPoint {
 }
 
 function readSpeed(v: unknown, fallback: number): number {
-  if (!isFiniteNumber(v)) return fallback
-  const clamped = Math.min(MAX_SPEED, Math.max(MIN_SPEED, v))
-  // Divide by the step count rather than multiplying by 0.05 to avoid float noise (0.6000000000000001).
-  return Math.round(clamped / SPEED_STEP) / (1 / SPEED_STEP)
+  return isFiniteNumber(v) ? clampSpeed(v) : fallback
 }
 
 function readLoop(v: unknown): PracticeState['loop'] {
