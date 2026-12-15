@@ -10,8 +10,7 @@
     "preview": "electron-vite preview",
     "pack": "npm run build && electron-builder --dir",
     "typecheck": "tsc -p tsconfig.node.json --composite false && tsc -p tsconfig.web.json --composite false",
-    "test": "vitest run",
-    "spike:syncpoints": "node scripts/spike-syncpoints.mjs"
+    "test": "vitest run"
   },
   "build": {
     "appId": "local.guitarpractice",
