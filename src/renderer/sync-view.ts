@@ -35,7 +35,7 @@ export async function renderSync(root: HTMLElement, gpPath: string, onDone: () =
     const { audioFile } = files.sidecar
     // Even if the tab has audio of its own: the stored sync points belong to the missing file.
     if (audioFile !== null && files.audio === null) {
-      return fail("Can't find the recording", `${audioFile} is not in your library folder. Put it back, or pair the audio file again.`)
+      return fail("Can't find the recording", `${audioFile} is not in your library folder. Put it back, or go back and choose “Pair audio…”.`)
     }
     return await openSync(view, gpPath, files, onDone, fail)
   } catch (error) {
@@ -107,24 +107,30 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
   const saved: Sidecar = fitToScore(files.sidecar, score.masterBars.length, score.tracks.length)
 
   let recording: Recording
+  let tabTimes: FlatSyncPoint[]
+  let points: FlatSyncPoint[]
   try {
     const audio = files.audio ?? score.backingTrack?.rawAudioFile
     if (!player.hasRecording || !audio) {
       player.destroy()
       return fail('This song has no recording', 'Go back and pair an audio file first.')
     }
-    recording = await decodeRecording(audio)
-  } catch {
+    const decoded = await decodeRecording(audio).catch(() => null)
+    if (!decoded) {
+      player.destroy()
+      return fail("Can't read this recording", `The audio for ${fileName(gpPath)} is damaged or in a format this app can't play.`)
+    }
+    recording = decoded
+    drawWaveform(canvas, recording, WAVEFORM_HEIGHT)
+    tabTimes = barTimes(score)
+    points = player.synced ? onePerBar(score, tabTimes) : []
+  } catch (error) {
     player.destroy()
-    return fail("Can't read this recording", `The audio for ${fileName(gpPath)} is damaged or in a format this app can't play.`)
+    throw error
   }
 
   title.textContent = `Sync setup · ${score.title || fileName(gpPath)}`
   const pixelsPerMs = pixelsPerSecond(recording.seconds) / 1000
-  drawWaveform(canvas, recording, WAVEFORM_HEIGHT)
-
-  const tabTimes = barTimes(score)
-  let points = player.synced ? onePerBar(score, tabTimes) : []
   let selected = 0
   let dragged: FlatSyncPoint[] | null = null
   let taps: { from: number; times: number[] } | null = null
@@ -187,7 +193,7 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
   }
 
   function guessAt(ms: number): FlatSyncPoint[] {
-    return wholeMs(guessFromTempo(tabTimes, Math.max(0, ms)))
+    return wholeMs(guessFromTempo(tabTimes, Math.max(0, Math.round(ms))))
   }
 
   /** The first marker of a plain guess sets where the song starts, so the rest go with it. */
@@ -198,25 +204,13 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
   function commit(next: FlatSyncPoint[]): void {
     points = next
     dragged = null
-    keepingPosition(() => player.setSyncPoints(points))
-    saver.schedule({ ...saved, syncPoints: points })
-    showState()
-  }
-
-  /**
-   * alphaTab moves the recording when the sync points change, to stay on its bar, and when it pauses, to the
-   * start of the beat: the first time that beat plays, even during a repeat. This stays at the sound instead.
-   */
-  function keepingPosition(action: () => void): void {
+    // alphaTab moves the recording so that the tab stays on its bar. Stay at the sound instead.
     const audio = player.recordingElement()
     const position = audio?.currentTime ?? 0
-    action()
+    player.setSyncPoints(points)
     if (audio) audio.currentTime = position
-  }
-
-  function playPause(): void {
-    if (playing) keepingPosition(player.playPause)
-    else player.playPause()
+    saver.schedule({ ...saved, syncPoints: points })
+    showState()
   }
 
   function guess(): void {
@@ -240,17 +234,17 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
   function playFrom(ms: number): void {
     const audio = player.recordingElement()
     if (audio) audio.currentTime = Math.max(0, ms) / 1000
-    if (!playing) playPause()
+    if (!playing) player.playPause()
   }
 
   function togglePlaying(): void {
-    if (playing) playPause()
+    if (playing) player.playPause()
     else playFrom(points[selected]?.millisecondOffset ?? 0)
   }
 
   function toggleTapping(): void {
     if (taps) {
-      playPause() // the taps are applied when playback stops, however it does
+      player.playPause() // the taps are applied when playback stops, however it does
       return
     }
     question.hidden = true
@@ -284,7 +278,7 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
       const focused = document.activeElement as HTMLElement | null
       // A marker does nothing with Space, and it keeps the focus after a click.
       if (!focused?.classList.contains('marker') && ignoresShortcut(focused, ' ')) return
-      if (!event.repeat) playPause()
+      if (!event.repeat) player.playPause()
     } else {
       return
     }
@@ -309,7 +303,7 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
       // be well before the recording does, with bars left to tap.
       if (api.player) api.player.playbackRange = { startTick: 0, endTick: Number.MAX_SAFE_INTEGER }
       player.recordingElement()?.addEventListener('ended', () => {
-        if (playing) playPause()
+        if (playing) player.playPause()
       })
       ready = true
       showState()

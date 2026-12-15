@@ -71,6 +71,7 @@ export async function createPlayer(
   let countIn = practice.countIn
   let playing = false
   let playingListener: (playing: boolean) => void = () => {}
+  let restorePosition: (() => void) | null = null
   let cancelClicks: (() => void) | null = null
   let audioContext: AudioContext | null = null
   let destroyed = false
@@ -83,7 +84,13 @@ export async function createPlayer(
   settings.player.playerMode = playerMode()
 
   const api = new alphaTab.AlphaTabApi(el, settings)
-  api.playerStateChanged.on((e) => setPlaying(e.state === alphaTab.synth.PlayerState.Playing))
+  api.playerStateChanged.on((e) => {
+    if (e.state === alphaTab.synth.PlayerState.Paused) {
+      if (!e.stopped) restorePosition?.()
+      restorePosition = null
+    }
+    setPlaying(e.state === alphaTab.synth.PlayerState.Playing)
+  })
   // alphaTab rewinds to the start right after it reports ready, so wait for that to finish.
   api.playerReady.on(() => queueMicrotask(applyToPlayer))
   api.playbackSpeed = speed
@@ -103,6 +110,19 @@ export async function createPlayer(
     if (value === playing) return
     playing = value
     playingListener(value)
+  }
+
+  // On every pause alphaTab goes to the start of the beat, the first time that beat plays. During a repeat that
+  // is the wrong pass. So remember the position, and go back to it once alphaTab has moved.
+  function rememberPosition(): void {
+    const audio = recordingElement()
+    if (audio) {
+      const { currentTime } = audio
+      restorePosition = () => (audio.currentTime = currentTime)
+    } else {
+      const { tickPosition } = api
+      restorePosition = () => (api.tickPosition = tickPosition)
+    }
   }
 
   function applyToPlayer(): void {
@@ -251,6 +271,7 @@ export async function createPlayer(
       } else if (recording && countIn && !playing) {
         playAfterClicks()
       } else {
+        if (playing) rememberPosition()
         api.playPause()
       }
     },

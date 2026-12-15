@@ -19,7 +19,8 @@ export interface Transport {
   setSource(source: PracticeState['source']): void
 }
 
-export function fillTransport(bar: HTMLElement, hasRecording: boolean, actions: TransportActions): Transport {
+/** `canPair` offers a file picker. A tab with audio of its own needs both that and the source switch if its paired file is gone. */
+export function fillTransport(bar: HTMLElement, hasRecording: boolean, canPair: boolean, actions: TransportActions): Transport {
   const play = button('Play', actions.playPause, 'button play-button')
   const position = el('span', 'position')
   const spacer = el('span', 'spacer')
@@ -36,7 +37,10 @@ export function fillTransport(bar: HTMLElement, hasRecording: boolean, actions: 
     sync.disabled = true
     sync.title = 'Pair an audio file first'
   }
-  bar.append(play, position, spacer, hasRecording ? source : button('Pair audio…', actions.pairAudio), sync)
+  bar.append(play, position, spacer)
+  if (hasRecording) bar.append(source)
+  if (canPair) bar.append(button('Pair audio…', actions.pairAudio))
+  bar.append(sync)
 
   return {
     setReady(ready) {

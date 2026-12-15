@@ -80,7 +80,7 @@ This is the editor in the alphaTab Playground: drag markers on a waveform, auto-
 - **Per-bar times** come from running `MidiFileGenerator` on the score and walking `tickLookup.masterBars` (playing order, with `tempoChanges`). It works in Node, and matches the `synthTime` values of `generateSyncPoints`.
 - **`generateSyncPoints(score)` also sorts.** It returns the applied points in playing order with tab time (`synthTime`) and audio time (`syncTime`), so sparse or mid-bar points from Guitar Pro 8 can be interpolated to one per bar.
 - **Playback stops where the sync points say the tab ends**, even if the recording goes on. The sync screen sets `api.player.playbackRange` to an end that is never reached, and pauses on the audio element's `ended` event.
-- **Pausing seeks to the start of the current beat, the first time that beat plays.** Pausing in the second pass of a repeat therefore jumps back to the first pass. `updateSyncPoints()` seeks too, to stay on the same tick. The sync screen puts `currentTime` back after both. The song screen does not.
+- **Pausing seeks to the start of the current beat, the first time that beat plays.** Pausing in the second pass of a repeat therefore jumps back to the first pass. `player.ts` goes back to the remembered position after every pause, in both modes. `updateSyncPoints()` seeks too, to stay on the same tick, and the sync screen undoes that itself.
 - `OfflineAudioContext(1, 1, 22050).decodeAudioData` decodes without opening a sound device. A 30-minute recording drew correctly on a 32767 px wide canvas.
 
 ## Open questions before the spike (answered above)

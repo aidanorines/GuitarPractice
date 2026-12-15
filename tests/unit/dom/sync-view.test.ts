@@ -15,14 +15,23 @@ vi.mock('../../../src/renderer/player', () => ({ createPlayer }))
 
 let root: HTMLElement
 let decoding: Promise<void> | undefined
+let tempo = 120
+let setPlaying: (playing: boolean) => void = () => {}
+let playing = false
+const audio = { currentTime: 0, addEventListener: () => {} }
 const saveSidecar = vi.fn(async (_path: string, _sidecar: Sidecar) => {})
 const onDone = vi.fn()
 const player = {
   hasRecording: true,
   synced: false,
-  recordingElement: () => null,
+  recordingElement: () => audio,
   setSyncPoints: vi.fn(),
-  onPlayingChanged: vi.fn(),
+  setSpeed: vi.fn(),
+  onPlayingChanged: (listener: (playing: boolean) => void) => (setPlaying = listener),
+  playPause: vi.fn(() => {
+    playing = !playing
+    setPlaying(playing)
+  }),
   destroy: vi.fn()
 }
 
@@ -31,8 +40,11 @@ beforeEach(() => {
   document.body.replaceChildren(root)
   vi.clearAllMocks()
   decoding = undefined
+  tempo = 120
+  playing = false
+  audio.currentTime = 0
   createPlayer.mockImplementation(async () => {
-    const score = alphaTab.importer.ScoreLoader.loadAlphaTex('\\title "<b>Song</b>" \\tempo 120 . \\ro 3.3.4*4 | \\rc 2 3.3.4*4')
+    const score = alphaTab.importer.ScoreLoader.loadAlphaTex(`\\title "<b>Song</b>" \\tempo ${tempo} . \\ro 3.3.4*4 | \\rc 2 3.3.4*4`)
     const event = { on: (listener: () => void) => listener() }
     const silent = { on: () => {} }
     const api = { playerReady: event, playerPositionChanged: silent, error: silent, player: null }
@@ -50,7 +62,10 @@ beforeEach(() => {
   )
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 function button(label: string): HTMLButtonElement {
   const found = [...root.querySelectorAll('button')].find((b) => b.textContent === label)
@@ -88,6 +103,14 @@ describe('renderSync without a usable recording', () => {
 
   it('says the recording cannot be read', async () => {
     await expectDeadEnd("Can't read this recording", { audio: new Uint8Array(1) })
+    expect(player.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes the player when the screen cannot be set up', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+      throw new Error('no canvas')
+    })
+    await expectDeadEnd("Can't open this file", {})
     expect(player.destroy).toHaveBeenCalledTimes(1)
   })
 
@@ -164,6 +187,92 @@ describe('renderSync', () => {
     press(focusMarker(0), 'ArrowRight')
     await close()
     expect(times()).toEqual([20, 2010, 4000, 6010])
+  })
+
+  /** The waveform is 40 px per second, so 1 px is 25 ms. */
+  function drag(index: number, ...distances: number[]): void {
+    const marker = root.querySelectorAll<HTMLElement>('.marker')[index]
+    marker.setPointerCapture = () => {}
+    const fire = (type: string, clientX: number): boolean => marker.dispatchEvent(new PointerEvent(type, { clientX, button: 0 }))
+    fire('pointerdown', 100)
+    for (const distance of distances) fire('pointermove', 100 + distance)
+    fire('lostpointercapture', 0)
+  }
+
+  it('keeps a guess together after a drag by part of a pixel', async () => {
+    tempo = 110 // bars of 2181.8 ms
+    const close = await open({})
+    button('Guess from tab tempo').click()
+    drag(0, 50.67)
+    press(focusMarker(0), 'ArrowRight')
+    await close()
+    expect(times()).toEqual([1277, 3459, 5641, 7822])
+  })
+
+  it('applies and saves a drag once, when it is dropped', async () => {
+    const close = await open({})
+    button('Guess from tab tempo').click()
+    drag(1, 2) // a shaky click
+    expect(player.setSyncPoints).toHaveBeenCalledTimes(1)
+    drag(1, 10, 20, 40)
+    expect(player.setSyncPoints).toHaveBeenCalledTimes(2)
+    await close()
+    expect(saveSidecar).toHaveBeenCalledTimes(1)
+    expect(times()).toEqual([0, 3000, 4000, 6000])
+  })
+
+  describe('tapping', () => {
+    const tapAt = (ms: number, repeat = false): void => {
+      audio.currentTime = ms / 1000
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true, cancelable: true, repeat }))
+    }
+    async function startAt(index: number): Promise<() => Promise<void>> {
+      const close = await open({})
+      button('Guess from tab tempo').click()
+      focusMarker(index)
+      button('Tap along').click()
+      return close
+    }
+
+    it('starts 2 s before the marker, but not before the recording', async () => {
+      let close = await startAt(2)
+      expect(audio.currentTime).toBe(2)
+      expect(playing).toBe(true)
+      expect(root.textContent).toContain('starting with bar 1 (2nd)')
+      await close()
+      playing = false
+      close = await startAt(0)
+      expect(audio.currentTime).toBe(0)
+      await close()
+    })
+
+    it('puts the taps on the marker and the ones after it when stopped', async () => {
+      const close = await startAt(1)
+      tapAt(2100)
+      tapAt(2400, true) // the key is held down
+      tapAt(4300)
+      expect(player.setSyncPoints).toHaveBeenCalledTimes(1) // only the guess so far
+      button('Stop tapping').click()
+      expect(playing).toBe(false)
+      await close()
+      expect(times()).toEqual([0, 2100, 4300, 6300])
+    })
+
+    it('changes nothing without a tap', async () => {
+      const close = await startAt(1)
+      button('Stop tapping').click()
+      tapAt(2500) // too late
+      await close()
+      expect(player.setSyncPoints).toHaveBeenCalledTimes(1)
+      expect(times()).toEqual([0, 2000, 4000, 6000])
+    })
+
+    it('keeps the taps when leaving', async () => {
+      const close = await startAt(3)
+      tapAt(6500)
+      await close()
+      expect(times()).toEqual([0, 2000, 4000, 6500])
+    })
   })
 
   it('asks before it replaces markers', async () => {

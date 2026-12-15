@@ -107,11 +107,18 @@ describe('fillTransport', () => {
   const actions: TransportActions = { playPause: vi.fn(), setSource: vi.fn(), pairAudio: vi.fn(), openSync: vi.fn() }
   const labels = (): Array<string | null> => [...root.querySelectorAll('button')].map((b) => b.textContent)
 
+  it('offers both when the tab has audio but its paired file is missing', () => {
+    fillTransport(root, true, true, actions)
+    expect(labels()).toEqual(['Play', 'Recording', 'Tab sound', 'Pair audio…', 'Set up sync'])
+    button('Pair audio…').click()
+    expect(actions.pairAudio).toHaveBeenCalledTimes(1)
+  })
+
   it('offers the source switch with a recording, and pairing without one', () => {
-    fillTransport(root, true, actions)
+    fillTransport(root, true, false, actions)
     expect(labels()).toEqual(['Play', 'Recording', 'Tab sound', 'Set up sync'])
     root.replaceChildren()
-    fillTransport(root, false, actions)
+    fillTransport(root, false, true, actions)
     expect(labels()).toEqual(['Play', 'Pair audio…', 'Set up sync'])
     expect(button('Set up sync').disabled).toBe(true)
   })

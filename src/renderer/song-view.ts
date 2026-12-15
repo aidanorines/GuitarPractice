@@ -159,7 +159,8 @@ async function openSong(view: HTMLElement, gpPath: string, files: SongFiles, act
       change({ countIn })
     }
   })
-  const transport = fillTransport(footer, hasRecording, {
+  const pairedFileMissing = files.sidecar.audioFile !== null && files.audio === null
+  const transport = fillTransport(footer, hasRecording, !hasRecording || pairedFileMissing, {
     playPause: player.playPause,
     setSource,
     pairAudio: () => void pairAudio(),
