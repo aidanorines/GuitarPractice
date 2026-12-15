@@ -1,10 +1,9 @@
 // IPC handlers: the only door between the renderer and the disk. Every handler first checks who is
 // asking, then validates any path against the saved library folder (see paths.ts and song-files.ts).
 
-import { app, dialog, ipcMain, type BrowserWindow, type FileFilter, type IpcMainInvokeEvent } from 'electron'
-import { readFile } from 'node:fs/promises'
+import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
-import { AUDIO_EXTENSIONS, GP_EXTENSIONS } from '../shared/formats'
+import { AUDIO_EXTENSIONS } from '../shared/formats'
 import { scanLibrary } from './library'
 import { resolveGpPath } from './paths'
 import { isTrustedRendererUrl } from './sender'
@@ -13,13 +12,6 @@ import { attachAudio, loadSong, saveSidecarFor } from './song-files'
 
 // The renderer reaches the Vite dev server only when running unpackaged.
 const devServerUrl = (): string | undefined => (app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'])
-
-const withoutDot = (ext: string): string => ext.slice(1)
-
-const FILE_FILTERS: Record<'gp' | 'audio', FileFilter[]> = {
-  gp: [{ name: 'Guitar Pro', extensions: GP_EXTENSIONS.map(withoutDot) }],
-  audio: [{ name: 'Audio', extensions: AUDIO_EXTENSIONS.map(withoutDot) }]
-}
 
 export function registerIpc(getWindow: () => BrowserWindow | null): void {
   const settingsFile = (): string => path.join(app.getPath('userData'), 'settings.json')
@@ -75,7 +67,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     const result = await dialog.showOpenDialog(window, {
       defaultPath: folder,
       properties: ['openFile'],
-      filters: FILE_FILTERS.audio
+      filters: [{ name: 'Audio', extensions: AUDIO_EXTENSIONS.map((ext) => ext.slice(1)) }]
     })
     if (result.canceled || result.filePaths.length === 0) return null
     const attached = await attachAudio(root, gpPath, result.filePaths[0])
@@ -92,14 +84,5 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
           : `Pick one of: ${AUDIO_EXTENSIONS.join(' ')}`
     })
     return null
-  })
-
-  // Spike bench only (src/renderer/spike.ts). Removed together with the bench.
-  handle('file:open', async (window, kind) => {
-    if (kind !== 'gp' && kind !== 'audio') return null
-    const result = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: FILE_FILTERS[kind] })
-    if (result.canceled || result.filePaths.length === 0) return null
-    const file = result.filePaths[0]
-    return { name: path.basename(file), data: await readFile(file) }
   })
 }
