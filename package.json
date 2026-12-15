@@ -9,22 +9,9 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder --win --publish never",
     "typecheck": "tsc -p tsconfig.node.json --composite false && tsc -p tsconfig.web.json --composite false",
     "test": "vitest run"
-  },
-  "build": {
-    "appId": "local.guitarpractice",
-    "productName": "GuitarPractice",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "out/**/*",
-      "package.json"
-    ],
-    "win": {
-      "target": "dir"
-    }
   },
   "devDependencies": {
     "@coderline/alphatab": "^1.9.0",

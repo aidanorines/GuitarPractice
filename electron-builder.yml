@@ -1,0 +1,14 @@
+appId: local.guitarpractice
+productName: GuitarPractice
+directories:
+  output: release
+files:
+  - out/**/*
+publish: null
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
