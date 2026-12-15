@@ -2,8 +2,10 @@ import { app, BrowserWindow, net, protocol } from 'electron'
 import { stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { CONTENT_SECURITY_POLICY } from './csp'
 import { registerIpc } from './ipc'
 import { isInside } from './paths'
+import { isTrustedRendererUrl } from './sender'
 
 // The packaged renderer is served from app://renderer/ instead of file://.
 // alphaTab needs fetch/XHR, module workers and an audio worklet, and none of those
@@ -40,7 +42,12 @@ function registerAppProtocol(): void {
     const filePath = resolve(join(RENDERER_ROOT, pathname))
     if (filePath !== RENDERER_ROOT && !isInside(RENDERER_ROOT, filePath)) return new Response('Forbidden', { status: 403 })
     if (!(await isFile(filePath))) return new Response('Not found', { status: 404 }) // also rejects directories
-    return net.fetch(pathToFileURL(filePath).toString())
+    const response = await net.fetch(pathToFileURL(filePath).toString())
+    if (!filePath.endsWith('.html')) return response
+    // Fetched headers are read-only, so build a new response around the same body.
+    const headers = new Headers(response.headers)
+    headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY)
+    return new Response(response.body, { status: response.status, headers })
   })
 }
 
@@ -62,6 +69,9 @@ function createWindow(): void {
   mainWindow = window
 
   const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL']
+  window.webContents.on('will-navigate', (event) => {
+    if (!isTrustedRendererUrl(event.url, devServerUrl)) event.preventDefault()
+  })
   if (devServerUrl) {
     void window.loadURL(devServerUrl)
   } else {
