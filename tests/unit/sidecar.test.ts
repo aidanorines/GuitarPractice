@@ -108,7 +108,7 @@ describe('serializeSidecar / parseSidecar', () => {
 
   it('keeps valid sync points and drops malformed ones', () => {
     const text = JSON.stringify({
-      syncPoints: [sp(0, 0), { barIndex: 1 }, null, { ...sp(2, 10), millisecondOffset: 'x' }, sp(3, 20)]
+      syncPoints: [sp(0, 0), { barIndex: 1 }, null, { ...sp(2, 10), millisecondOffset: 'x' }, sp(9, 900, -1), sp(3, 20)]
     })
     expect(parseSidecar(text).sidecar.syncPoints).toEqual([sp(0, 0), sp(3, 20)])
   })

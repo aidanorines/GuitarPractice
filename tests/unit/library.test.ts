@@ -82,6 +82,12 @@ describe('findAudio', () => {
     const existing = new Set([path.resolve(dir, 'audio', 'Live.mp3')])
     expect(findAudio(gp, sidecar, existing)).toBe(path.resolve(dir, 'audio', 'Live.mp3'))
   })
+
+  it('ignores upper and lower case, as Windows does', () => {
+    expect(findAudio(gp, null, exists('song.Mp3'))).toBe(path.resolve(dir, 'song.Mp3'))
+    const sidecar = { ...defaultSidecar(), audioFile: 'LIVE.mp3' }
+    expect(findAudio(gp, sidecar, exists('Live.MP3', 'Song.mp3'))).toBe(path.resolve(dir, 'Live.MP3'))
+  })
 })
 
 describe('songStatus', () => {
@@ -96,6 +102,10 @@ describe('songStatus', () => {
   })
   it('is synced when the score carries embedded synced audio', () => {
     expect(songStatus(null, 0, true)).toBe('synced')
+  })
+  it('does not count embedded sync for a separately paired file', () => {
+    expect(songStatus('a.mp3', 0, true)).toBe('audio-not-synced')
+    expect(songStatus('a.mp3', 3, true)).toBe('synced')
   })
 })
 
@@ -167,6 +177,20 @@ describe('scanLibrary', () => {
     if (!res.ok) throw new Error('scan failed')
     expect(res.songs.find((s) => s.gpPath === at('embedded.gp'))?.status).toBe('synced')
     expect(res.songs.find((s) => s.gpPath === at('unsynced.gp'))?.status).toBe('tab-only')
+  })
+
+  it('reports synced for embedded audio the user synced, unless the points are for a missing paired file', async () => {
+    const syncPoints = [{ barIndex: 0, barPosition: 0, barOccurence: 0, millisecondOffset: 0 }]
+    await put('mine.gp', buildEmbeddedAudioGpBytes(false))
+    await put('mine.practice.json', serializeSidecar({ ...defaultSidecar(), syncPoints }))
+    await put('gone.gp', buildEmbeddedAudioGpBytes(false))
+    await put('gone.practice.json', serializeSidecar({ ...defaultSidecar(), audioFile: 'Gone.mp3', syncPoints }))
+    const res = await scanLibrary(root, cacheFile())
+    if (!res.ok) throw new Error('scan failed')
+    expect(res.songs.map((s) => [s.title, s.status])).toEqual([
+      ['Embedded', 'tab-only'],
+      ['Embedded', 'synced']
+    ])
   })
 
   it('returns a corrupt .gp as unreadable without throwing', async () => {

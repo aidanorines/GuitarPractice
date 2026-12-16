@@ -122,8 +122,7 @@ function isSyncPoint(v: unknown): v is FlatSyncPoint {
     isRecord(v) &&
     isIndex(v.barIndex) &&
     isFiniteNumber(v.barPosition) &&
-    typeof v.barOccurence === 'number' &&
-    Number.isInteger(v.barOccurence) &&
+    isIndex(v.barOccurence) && // a negative one is alphaTab's end marker, which must never be stored
     isFiniteNumber(v.millisecondOffset)
   )
 }

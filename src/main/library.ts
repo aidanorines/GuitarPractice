@@ -16,21 +16,20 @@ const CACHE_VERSION = 1
 /**
  * Picks the audio file for a song: the sidecar's audioFile if it exists, else a same-name audio
  * file next to the tab, else null. `existing` holds the files known to exist, as absolute paths
- * in `path.resolve` form. The sidecar's audioFile is resolved against the tab's folder.
+ * in `path.resolve` form. The sidecar's audioFile is resolved against the tab's folder. Upper and lower
+ * case count as the same, as they do on a Windows disk.
  */
 export function findAudio(gpPath: string, sidecar: Sidecar | null, existing: Set<string>): string | null {
   const dir = path.dirname(gpPath)
-  if (sidecar?.audioFile) {
-    const chosen = path.resolve(dir, sidecar.audioFile)
-    if (existing.has(chosen)) return chosen
-  }
+  const byLowerCase = new Map([...existing].map((file) => [file.toLowerCase(), file]))
+  const find = (name: string): string | undefined => byLowerCase.get(path.resolve(dir, name).toLowerCase())
+
+  const chosen = sidecar?.audioFile ? find(sidecar.audioFile) : undefined
+  if (chosen) return chosen
   const stem = path.basename(gpPath, path.extname(gpPath))
   for (const ext of AUDIO_EXTENSIONS) {
-    // Try the upper-case spelling too: `existing` comes from a directory listing, which is case-exact.
-    for (const spelling of [ext, ext.toUpperCase()]) {
-      const candidate = path.resolve(dir, stem + spelling)
-      if (existing.has(candidate)) return candidate
-    }
+    const sameName = find(stem + ext)
+    if (sameName) return sameName
   }
   return null
 }
@@ -54,10 +53,12 @@ export async function locateAudio(root: string, gpPath: string, sidecar: Sidecar
   return findAudio(gpPath, sidecar, existing)
 }
 
-/** 'unreadable' is not computed here: scanLibrary sets it when the tab fails to load. */
+/**
+ * `embeddedSynced` is about the tab's own audio, so it says nothing about a separately paired file.
+ * 'unreadable' is not computed here: scanLibrary sets it when the tab fails to load.
+ */
 export function songStatus(audioPath: string | null, syncPointCount: number, embeddedSynced: boolean): SongStatus {
-  if (embeddedSynced) return 'synced'
-  if (audioPath === null) return 'tab-only'
+  if (audioPath === null) return embeddedSynced ? 'synced' : 'tab-only'
   return syncPointCount > 0 ? 'synced' : 'audio-not-synced'
 }
 
@@ -66,9 +67,12 @@ interface SongMeta {
   title: string
   artist: string
   tuning: string
+  embeddedAudio: boolean
   embeddedSynced: boolean
   unreadable: boolean
 }
+
+const UNREADABLE = { title: '', artist: '', tuning: '', embeddedAudio: false, embeddedSynced: false, unreadable: true }
 
 type MetaCache = Map<string, SongMeta>
 
@@ -88,10 +92,13 @@ export async function scanLibrary(root: string, cacheFile: string): Promise<Scan
       const stem = path.basename(name, path.extname(name))
       const sidecarPath = sidecarPathFor(gpPath)
 
-      const meta = await readMeta(gpPath, oldCache.get(gpPath))
-      if (meta === null) continue // vanished mid-scan
-      if (meta !== oldCache.get(gpPath)) parsedAny = true
-      newCache.set(gpPath, meta)
+      const found = await readMeta(gpPath, oldCache.get(gpPath))
+      if (found === null) continue // vanished mid-scan
+      const { meta, cacheable } = found
+      if (cacheable) {
+        if (meta !== oldCache.get(gpPath)) parsedAny = true
+        newCache.set(gpPath, meta)
+      }
 
       const sidecar = await readSidecar(sidecarPath)
       const existing = new Set(folderFiles)
@@ -102,6 +109,9 @@ export async function scanLibrary(root: string, cacheFile: string): Promise<Scan
         if (isInside(root, chosen) && (await isFile(chosen))) existing.add(chosen)
       }
       const audioPath = findAudio(gpPath, sidecar, existing)
+      const syncPointCount = sidecar?.syncPoints.length ?? 0
+      // The user's own points count for the tab's audio too, unless they were made for a file that is gone.
+      const embeddedSynced = meta.embeddedSynced || (meta.embeddedAudio && !sidecar?.audioFile && syncPointCount > 0)
 
       songs.push({
         gpPath,
@@ -110,7 +120,7 @@ export async function scanLibrary(root: string, cacheFile: string): Promise<Scan
         title: meta.title || stem,
         artist: meta.artist,
         tuning: meta.tuning,
-        status: meta.unreadable ? 'unreadable' : songStatus(audioPath, sidecar?.syncPoints.length ?? 0, meta.embeddedSynced)
+        status: meta.unreadable ? 'unreadable' : songStatus(audioPath, syncPointCount, embeddedSynced)
       })
     }
   }
@@ -124,13 +134,15 @@ export async function scanLibrary(root: string, cacheFile: string): Promise<Scan
 /**
  * Yields every folder under root with the names of its plain files. Hidden folders (leading dot)
  * are skipped, and symlinks and junctions are never followed, so the walk cannot loop or escape.
+ * Throws if root itself cannot be read: an empty result would say it holds no songs.
  */
-async function* walk(dir: string): AsyncGenerator<{ dir: string; files: string[] }> {
+async function* walk(root: string, dir = root): AsyncGenerator<{ dir: string; files: string[] }> {
   let entries
   try {
     entries = await readdir(dir, { withFileTypes: true })
-  } catch {
-    return // unreadable folder: skip it rather than fail the whole scan
+  } catch (error) {
+    if (dir === root) throw error
+    return // unreadable subfolder: skip it rather than fail the whole scan
   }
   const files: string[] = []
   const subfolders: string[] = []
@@ -140,24 +152,35 @@ async function* walk(dir: string): AsyncGenerator<{ dir: string; files: string[]
     else if (entry.isDirectory()) subfolders.push(entry.name)
   }
   yield { dir, files }
-  for (const name of subfolders) yield* walk(path.join(dir, name))
+  for (const name of subfolders) yield* walk(root, path.join(dir, name))
 }
 
-/** Returns the cached entry if the file is unchanged, else parses it. Null if the file is gone. */
-async function readMeta(gpPath: string, cached: SongMeta | undefined): Promise<SongMeta | null> {
+/**
+ * Returns the cached entry if the file is unchanged, else parses it. Null if the file is gone. A file that
+ * cannot be read right now, say because another program has it locked, must be tried again: it is not cacheable.
+ */
+async function readMeta(
+  gpPath: string,
+  cached: SongMeta | undefined
+): Promise<{ meta: SongMeta; cacheable: boolean } | null> {
   let mtimeMs: number
   try {
     mtimeMs = (await stat(gpPath)).mtimeMs
   } catch {
     return null
   }
-  if (cached && cached.mtimeMs === mtimeMs) return cached
+  if (cached && cached.mtimeMs === mtimeMs) return { meta: cached, cacheable: true }
 
+  let bytes: Uint8Array
   try {
-    const bytes = await readFile(gpPath)
-    return { mtimeMs, ...extractMeta(bytes) }
+    bytes = await readFile(gpPath)
   } catch {
-    return { mtimeMs, title: '', artist: '', tuning: '', embeddedSynced: false, unreadable: true }
+    return { meta: { mtimeMs, ...UNREADABLE }, cacheable: false }
+  }
+  try {
+    return { meta: { mtimeMs, ...extractMeta(bytes) }, cacheable: true }
+  } catch {
+    return { meta: { mtimeMs, ...UNREADABLE }, cacheable: true }
   }
 }
 
@@ -165,12 +188,13 @@ function extractMeta(bytes: Uint8Array): Omit<SongMeta, 'mtimeMs'> {
   const settings = new alphaTab.Settings()
   settings.core.logLevel = alphaTab.LogLevel.None // a broken file is reported through its status, not the console
   const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings)
+  const embeddedAudio = (score.backingTrack?.rawAudioFile?.length ?? 0) > 0
   return {
     title: score.title.trim(),
     artist: score.artist.trim(),
     tuning: tuningName(score),
-    embeddedSynced:
-      score.backingTrack !== undefined && score.masterBars.some((bar) => (bar.syncPoints?.length ?? 0) > 0),
+    embeddedAudio,
+    embeddedSynced: embeddedAudio && score.masterBars.some((bar) => (bar.syncPoints?.length ?? 0) > 0),
     unreadable: false
   }
 }
@@ -244,6 +268,7 @@ function isSongMeta(v: unknown): v is SongMeta {
     typeof v.title === 'string' &&
     typeof v.artist === 'string' &&
     typeof v.tuning === 'string' &&
+    typeof v.embeddedAudio === 'boolean' &&
     typeof v.embeddedSynced === 'boolean' &&
     typeof v.unreadable === 'boolean'
   )
