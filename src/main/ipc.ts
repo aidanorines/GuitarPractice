@@ -71,7 +71,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     })
     if (result.canceled || result.filePaths.length === 0) return null
     const attached = await attachAudio(root, gpPath, result.filePaths[0])
-    if ('audioFile' in attached) return attached.audioFile
+    if ('audioFile' in attached) return attached
     await dialog.showMessageBox(window, {
       type: 'info',
       message:

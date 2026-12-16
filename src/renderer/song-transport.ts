@@ -7,7 +7,7 @@ import { formatTime } from './practice-logic'
 export interface TransportActions {
   playPause(): void
   setSource(source: PracticeState['source']): void
-  pairAudio(): void
+  chooseAudio(): void
   openSync(): void
 }
 
@@ -19,8 +19,8 @@ export interface Transport {
   setSource(source: PracticeState['source']): void
 }
 
-/** `canPair` offers a file picker. A tab with audio of its own needs both that and the source switch if its paired file is gone. */
-export function fillTransport(bar: HTMLElement, hasRecording: boolean, canPair: boolean, actions: TransportActions): Transport {
+/** `hasRecording` is also true for a tab with audio of its own, `paired` only if an audio file was loaded for it. */
+export function fillTransport(bar: HTMLElement, hasRecording: boolean, paired: boolean, actions: TransportActions): Transport {
   const play = button('Play', actions.playPause, 'button play-button')
   const position = el('span', 'position')
   const spacer = el('span', 'spacer')
@@ -39,8 +39,7 @@ export function fillTransport(bar: HTMLElement, hasRecording: boolean, canPair: 
   }
   bar.append(play, position, spacer)
   if (hasRecording) bar.append(source)
-  if (canPair) bar.append(button('Pair audio…', actions.pairAudio))
-  bar.append(sync)
+  bar.append(button(paired ? 'Change audio…' : 'Pair audio…', actions.chooseAudio), sync)
 
   return {
     setReady(ready) {

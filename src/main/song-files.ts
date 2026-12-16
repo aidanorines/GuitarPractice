@@ -5,26 +5,31 @@
 import { randomBytes } from 'node:crypto'
 import { copyFile, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import type { PickedAudio, SongFiles } from '../shared/api'
 import { AUDIO_EXTENSIONS } from '../shared/formats'
 import { defaultSidecar, parseSidecar, serializeSidecar, type Sidecar } from '../shared/sidecar'
 import { locateAudio } from './library'
 import { assertInside, isInside, resolveGpPath, SIDECAR_SUFFIX, sidecarPathFor } from './paths'
 
-export interface LoadedSong {
-  gp: Uint8Array
-  audio: Uint8Array | null
-  sidecar: Sidecar
-  corrupt: boolean
-}
-
-export async function loadSong(root: string, gpPath: unknown): Promise<LoadedSong> {
+export async function loadSong(root: string, gpPath: unknown): Promise<SongFiles> {
   const gp = resolveGpPath(root, gpPath)
   const { sidecar, corrupt } = await readSidecarFile(sidecarPathFor(gp))
   // A hand-edited sidecar can name any file. locateAudio never touches one outside the library,
   // and the check below keeps the read honest if that ever changes.
   const audioPath = await locateAudio(root, gp, sidecar)
-  const audio = audioPath !== null && isInside(root, audioPath) ? await readFile(audioPath) : null
-  return { gp: await readFile(gp), audio, sidecar, corrupt }
+  const found = audioPath !== null && isInside(root, audioPath)
+  return {
+    audio: found ? await readFile(audioPath) : null,
+    audioFile: found ? audioFileFor(gp, audioPath) : null,
+    gp: await readFile(gp),
+    sidecar,
+    corrupt
+  }
+}
+
+/** How a sidecar names an audio file: relative to its own folder, with forward slashes. */
+function audioFileFor(gp: string, audioPath: string): string {
+  return path.relative(path.dirname(gp), audioPath).split(path.sep).join('/')
 }
 
 /** Saves a sidecar sent by the renderer. The data is untrusted, so it is normalised before writing. */
@@ -36,12 +41,12 @@ export async function saveSidecarFor(root: string, gpPath: unknown, data: unknow
   await writeSidecarSafe(sidecarPathFor(gp), sidecar)
 }
 
-export type AttachResult = { audioFile: string } | { rejected: 'outside-library' | 'not-audio' }
+export type AttachResult = PickedAudio | { rejected: 'outside-library' | 'not-audio' }
 
 /**
- * Points the song at an audio file the user picked and saves that. Returns the stored path
- * (relative to the sidecar, forward slashes), or says why the pick was refused. A refused pick is
- * the user's mistake, not an error, so it is reported rather than thrown.
+ * Points the song at an audio file the user picked and saves that. Stored sync points are kept, even if
+ * they were made for another file. Says why if the pick was refused: that is the user's mistake, not an
+ * error, so it is reported rather than thrown.
  */
 export async function attachAudio(root: string, gpPath: unknown, pickedPath: string): Promise<AttachResult> {
   const gp = resolveGpPath(root, gpPath)
@@ -50,9 +55,13 @@ export async function attachAudio(root: string, gpPath: unknown, pickedPath: str
 
   const sidecarPath = sidecarPathFor(gp)
   const { sidecar } = await readSidecarFile(sidecarPath)
-  const audioFile = path.relative(path.dirname(sidecarPath), pickedPath).split(path.sep).join('/')
+  const before = sidecar.audioFile
+    ? path.resolve(path.dirname(gp), sidecar.audioFile)
+    : await locateAudio(root, gp, sidecar)
+  const sameFile = before !== null && path.relative(before, pickedPath) === '' // ignores case on Windows
+  const audioFile = audioFileFor(gp, pickedPath)
   await writeSidecarSafe(sidecarPath, { ...sidecar, audioFile })
-  return { audioFile }
+  return { audioFile, syncFromOtherFile: sidecar.syncPoints.length > 0 && !sameFile }
 }
 
 /**

@@ -42,9 +42,7 @@ export function findAudio(gpPath: string, sidecar: Sidecar | null, existing: Set
 export async function locateAudio(root: string, gpPath: string, sidecar: Sidecar | null): Promise<string | null> {
   const dir = path.dirname(gpPath)
   const stem = path.basename(gpPath, path.extname(gpPath))
-  const candidates = AUDIO_EXTENSIONS.flatMap((ext) =>
-    [ext, ext.toUpperCase()].map((spelling) => path.resolve(dir, stem + spelling))
-  )
+  const candidates = AUDIO_EXTENSIONS.map((ext) => path.resolve(dir, stem + ext))
   if (sidecar?.audioFile) candidates.push(path.resolve(dir, sidecar.audioFile))
   const existing = new Set<string>()
   for (const candidate of candidates) {

@@ -74,7 +74,7 @@ function button(label: string): HTMLButtonElement {
 }
 
 function open(song: Partial<Song>): Promise<() => Promise<void>> {
-  const files: Song = { gp: new Uint8Array(1), audio: new Uint8Array(100), sidecar: defaultSidecar(), corrupt: false, ...song }
+  const files: Song = { gp: new Uint8Array(1), audio: new Uint8Array(100), audioFile: 'Song.mp3', sidecar: defaultSidecar(), corrupt: false, ...song }
   window.api = { readSong: async () => files, saveSidecar } as unknown as Api
   return renderSync(root, 'C:\\Tabs\\Song.gp', onDone)
 }
@@ -149,6 +149,13 @@ describe('renderSync', () => {
       [0, 1, 4000],
       [1, 1, 6000]
     ])
+  })
+
+  it.each(['Song.mp3', null])('saves which recording the points were made for: %s', async (audioFile) => {
+    const close = await open({ audioFile }) // found by its name, so the sidecar does not name it yet
+    button('Guess from tab tempo').click()
+    await close()
+    expect(saveSidecar.mock.calls[0][1].audioFile).toBe(audioFile)
   })
 
   it('offers nothing to click until the recording is read', async () => {

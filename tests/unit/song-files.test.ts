@@ -33,13 +33,17 @@ describe('song files', () => {
       const song = await loadSong(root, gp)
       expect([...song.gp]).toEqual([1, 2, 3])
       expect(song.audio).toBeNull()
+      expect(song.audioFile).toBeNull()
       expect(song.sidecar).toEqual(defaultSidecar())
       expect(song.corrupt).toBe(false)
     })
 
     it('finds same-name audio next to the tab', async () => {
       await writeFile(path.join(root, 'Band', 'Song.mp3'), Buffer.from([9, 8]))
-      expect([...(await loadSong(root, gp)).audio!]).toEqual([9, 8])
+      const song = await loadSong(root, gp)
+      expect([...song.audio!]).toEqual([9, 8])
+      expect(song.audioFile).toBe('Song.mp3')
+      expect(song.sidecar.audioFile).toBeNull()
     })
 
     it('uses the audio file the sidecar names, relative to the song folder', async () => {
@@ -48,6 +52,7 @@ describe('song files', () => {
       await writeFile(sidecar, serializeSidecar({ ...defaultSidecar(), audioFile: '../audio/take.wav' }))
       const song = await loadSong(root, gp)
       expect([...song.audio!]).toEqual([7])
+      expect(song.audioFile).toBe('../audio/take.wav')
       expect(song.sidecar.audioFile).toBe('../audio/take.wav')
     })
 
@@ -131,14 +136,14 @@ describe('song files', () => {
       await mkdir(path.join(root, 'Band', 'takes'))
       const picked = path.join(root, 'Band', 'takes', 'a.mp3')
       await writeFile(picked, 'x')
-      expect(await attachAudio(root, gp, picked)).toEqual({ audioFile: 'takes/a.mp3' })
+      expect(await attachAudio(root, gp, picked)).toEqual({ audioFile: 'takes/a.mp3', syncFromOtherFile: false })
       expect((await readSidecarOnDisk()).audioFile).toBe('takes/a.mp3')
     })
 
     it('can point at audio in a parent folder that is still inside the root', async () => {
       const picked = path.join(root, 'a.mp3')
       await writeFile(picked, 'x')
-      expect(await attachAudio(root, gp, picked)).toEqual({ audioFile: '../a.mp3' })
+      expect(await attachAudio(root, gp, picked)).toEqual({ audioFile: '../a.mp3', syncFromOtherFile: false })
     })
 
     it('keeps the rest of an existing sidecar', async () => {
@@ -148,6 +153,32 @@ describe('song files', () => {
       await writeFile(picked, 'x')
       await attachAudio(root, gp, picked)
       expect((await readSidecarOnDisk()).syncPoints).toEqual(existing.syncPoints)
+    })
+
+    describe('with stored sync points', () => {
+      const syncPoints = [{ barIndex: 1, barPosition: 0, barOccurence: 0, millisecondOffset: 500 }]
+
+      /** Picks Band/<name> for a song whose sidecar names `stored`, and says if the points are for another file. */
+      async function otherFile(stored: string | null, name: string): Promise<boolean> {
+        await writeFile(sidecar, serializeSidecar({ ...defaultSidecar(), audioFile: stored, syncPoints }))
+        const result = await attachAudio(root, gp, path.join(root, 'Band', name))
+        expect((await readSidecarOnDisk()).syncPoints).toEqual(syncPoints)
+        return 'audioFile' in result && result.syncFromOtherFile
+      }
+
+      it('tells another file from the one the points were made for', async () => {
+        expect(await otherFile('a.mp3', 'b.mp3')).toBe(true)
+        expect(await otherFile('a.mp3', 'A.MP3')).toBe(false)
+        expect(await otherFile('./takes/../a.mp3', 'a.mp3')).toBe(false)
+      })
+
+      it('counts a recording paired by its name as the one they were made for', async () => {
+        expect(await otherFile(null, 'Song.mp3')).toBe(true) // it does not exist, so the points are for the tab's own audio
+        await writeFile(path.join(root, 'Band', 'Song.mp3'), 'x')
+        expect(await otherFile(null, 'Song.mp3')).toBe(false)
+        expect(await otherFile(null, 'b.mp3')).toBe(true)
+        expect(await otherFile('Gone.mp3', 'Song.mp3')).toBe(true)
+      })
     })
 
     it('rejects, without throwing or writing, a file outside the root', async () => {

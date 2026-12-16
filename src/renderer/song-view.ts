@@ -1,7 +1,7 @@
 // The song screen: tracks and practice settings on the left, the tab on the right, transport below.
 // Every practice setting is kept in the song's sidecar, so the next visit starts where this one stopped.
 
-import type { Api } from '../shared/api'
+import type { SongFiles } from '../shared/api'
 import type { PracticeState, Sidecar } from '../shared/sidecar'
 import { button, el, errorText, fileName, messagePanel } from './dom'
 import type { Loop } from './loop'
@@ -13,13 +13,11 @@ import { fillTransport } from './song-transport'
 
 const SAVE_DELAY_MS = 500
 
-type SongFiles = Awaited<ReturnType<Api['readSong']>>
-
 interface Actions {
   back(): void
   sync(): void
-  /** The song now has an audio file, so it must be loaded again. */
-  reload(): void
+  /** The song now has another audio file, so it must be loaded again. `askAboutSync`: its sync points are for the old one. */
+  reload(askAboutSync: boolean): void
 }
 
 /**
@@ -37,7 +35,7 @@ export async function renderSong(
   let close: () => Promise<void> = async () => {}
   let left = false
 
-  async function load(): Promise<void> {
+  async function load(askAboutSync = false): Promise<void> {
     await close()
     close = async () => {}
     if (left) return
@@ -45,7 +43,8 @@ export async function renderSong(
     try {
       const files = await window.api.readSong(gpPath)
       if (left) return
-      const closeSong = await openSong(view, gpPath, files, { back: onBack, sync: onSync, reload: () => void load() })
+      const actions: Actions = { back: onBack, sync: onSync, reload: (ask) => void load(ask) }
+      const closeSong = await openSong(view, gpPath, files, actions, askAboutSync)
       if (left) await closeSong()
       else close = closeSong
     } catch (error) {
@@ -60,7 +59,13 @@ export async function renderSong(
   }
 }
 
-async function openSong(view: HTMLElement, gpPath: string, files: SongFiles, actions: Actions): Promise<() => Promise<void>> {
+async function openSong(
+  view: HTMLElement,
+  gpPath: string,
+  files: SongFiles,
+  actions: Actions,
+  askAboutSync: boolean
+): Promise<() => Promise<void>> {
   const title = el('h1', 'song-heading')
   const header = el('header', 'topbar')
   header.append(button('Back', actions.back), title)
@@ -80,7 +85,8 @@ async function openSong(view: HTMLElement, gpPath: string, files: SongFiles, act
   const { api, score, hasRecording } = player
   title.textContent = [score.title || fileName(gpPath), score.artist].filter(Boolean).join(' · ')
 
-  let sidecar: Sidecar = player.sidecar
+  // Sync points past this tab's last bar are kept: they may belong to another tab with the same name.
+  let sidecar: Sidecar = { ...player.sidecar, syncPoints: files.sidecar.syncPoints }
   let lastLoop: Loop | null = sidecar.practice.loop
   let bar = 0
   const saver = debouncedSaver<Sidecar>(
@@ -130,10 +136,15 @@ async function openSong(view: HTMLElement, gpPath: string, files: SongFiles, act
     change({ source })
   }
 
-  async function pairAudio(): Promise<void> {
+  async function chooseAudio(): Promise<void> {
     await saver.flush() // the main process adds the audio file to the sidecar on disk
     try {
-      if ((await window.api.chooseAudio(gpPath)) !== null) actions.reload()
+      const picked = await window.api.chooseAudio(gpPath)
+      if (picked === null) return
+      // Also here, or a failed save that is tried again would put the old file back.
+      sidecar = { ...sidecar, audioFile: picked.audioFile }
+      change({})
+      actions.reload(picked.syncFromOtherFile)
     } catch (error) {
       notify(`Can't pair that file: ${errorText(error)}`)
     }
@@ -159,11 +170,10 @@ async function openSong(view: HTMLElement, gpPath: string, files: SongFiles, act
       change({ countIn })
     }
   })
-  const pairedFileMissing = files.sidecar.audioFile !== null && files.audio === null
-  const transport = fillTransport(footer, hasRecording, !hasRecording || pairedFileMissing, {
+  const transport = fillTransport(footer, hasRecording, files.audio !== null, {
     playPause: player.playPause,
     setSource,
-    pairAudio: () => void pairAudio(),
+    chooseAudio: () => void chooseAudio(),
     openSync: actions.sync
   })
   const selection = createLoopSelection(api, scoreElement, viewport, setLoop)
@@ -181,6 +191,15 @@ async function openSong(view: HTMLElement, gpPath: string, files: SongFiles, act
   api.error.on((error) => notify(`Something went wrong in the player: ${errorText(error)}`))
   if (files.corrupt) {
     notify("This song's saved settings can't be read, so it starts fresh. Your next change keeps the old file as a .bak copy.")
+  }
+  if (askAboutSync) {
+    const question = syncQuestion(() => {
+      sidecar = { ...sidecar, syncPoints: [] }
+      player.setSyncPoints([])
+      change({})
+    })
+    notice.after(question)
+    question.focus() // the question itself, so that Space still plays the new recording
   }
   showState()
 
@@ -226,6 +245,24 @@ async function openSong(view: HTMLElement, gpPath: string, files: SongFiles, act
     player.destroy()
     return saver.flush()
   }
+}
+
+/** The sync points are kept until this is answered. */
+function syncQuestion(onStartFresh: () => void): HTMLElement {
+  const text = 'The sync markers were made for another recording. Keep them?'
+  const question = el('div', 'sync-bar')
+  question.setAttribute('role', 'group')
+  question.setAttribute('aria-label', text)
+  question.tabIndex = -1
+  question.append(
+    el('span', undefined, text),
+    button('Keep the sync markers', () => question.remove()),
+    button('Start fresh', () => {
+      question.remove()
+      onStartFresh()
+    })
+  )
+  return question
 }
 
 function withIndex(list: number[], index: number, on: boolean): number[] {

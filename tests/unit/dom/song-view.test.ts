@@ -47,7 +47,7 @@ describe('renderSong with a file it cannot open', () => {
   it('does the same when the bytes are not a score, and never touches the sidecar', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {}) // alphaTab logs the parse error
     const gp = new TextEncoder().encode('this is not a guitar pro file')
-    const { onBack, saveSidecar } = await open(async () => ({ gp, audio: null, sidecar: defaultSidecar(), corrupt: false }))
+    const { onBack, saveSidecar } = await open(async () => ({ gp, audio: null, audioFile: null, sidecar: defaultSidecar(), corrupt: false }))
     expect(root.textContent).toContain("Can't open this file")
     expect(onBack).toHaveBeenCalledTimes(1)
     expect(saveSidecar).not.toHaveBeenCalled()
@@ -104,21 +104,21 @@ describe('fillSongPanel', () => {
 })
 
 describe('fillTransport', () => {
-  const actions: TransportActions = { playPause: vi.fn(), setSource: vi.fn(), pairAudio: vi.fn(), openSync: vi.fn() }
+  const actions: TransportActions = { playPause: vi.fn(), setSource: vi.fn(), chooseAudio: vi.fn(), openSync: vi.fn() }
   const labels = (): Array<string | null> => [...root.querySelectorAll('button')].map((b) => b.textContent)
 
-  it('offers both when the tab has audio but its paired file is missing', () => {
-    fillTransport(root, true, true, actions)
+  it('offers the source switch and pairing when the tab has audio of its own', () => {
+    fillTransport(root, true, false, actions)
     expect(labels()).toEqual(['Play', 'Recording', 'Tab sound', 'Pair audio…', 'Set up sync'])
     button('Pair audio…').click()
-    expect(actions.pairAudio).toHaveBeenCalledTimes(1)
+    expect(actions.chooseAudio).toHaveBeenCalledTimes(1)
   })
 
-  it('offers the source switch with a recording, and pairing without one', () => {
-    fillTransport(root, true, false, actions)
-    expect(labels()).toEqual(['Play', 'Recording', 'Tab sound', 'Set up sync'])
+  it('offers to change a paired recording, and to pair one without', () => {
+    fillTransport(root, true, true, actions)
+    expect(labels()).toEqual(['Play', 'Recording', 'Tab sound', 'Change audio…', 'Set up sync'])
     root.replaceChildren()
-    fillTransport(root, false, true, actions)
+    fillTransport(root, false, false, actions)
     expect(labels()).toEqual(['Play', 'Pair audio…', 'Set up sync'])
     expect(button('Set up sync').disabled).toBe(true)
   })

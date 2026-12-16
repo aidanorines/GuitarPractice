@@ -1,7 +1,7 @@
 // The sync setup screen: the recording as a waveform with a marker for each played bar, over the tab.
 // Moving markers, tapping or guessing changes the song's sync points, which are applied and saved at once.
 
-import type { Api } from '../shared/api'
+import type { SongFiles } from '../shared/api'
 import { fitToScore, MAX_SPEED, MIN_SPEED, SPEED_STEP, type FlatSyncPoint, type Sidecar } from '../shared/sidecar'
 import { applyTaps, guessFromTempo, moveMarker } from '../shared/tap'
 import { barTimes, onePerBar, wholeMs } from './bar-times'
@@ -15,7 +15,6 @@ const SAVE_DELAY_MS = 500
 const PRE_ROLL_MS = 2000
 const WAVEFORM_HEIGHT = 140
 
-type SongFiles = Awaited<ReturnType<Api['readSong']>>
 type Cleanup = () => Promise<void>
 /** Puts a message in place of the screen. */
 type Fail = (message: string, detail: string) => Cleanup
@@ -104,7 +103,10 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
   const practice = { ...files.sidecar.practice, source: 'recording' as const, speed: 1, loop: null, countIn: false }
   const player = await createPlayer(scoreElement, files.gp, files.audio, { ...files.sidecar, practice })
   const { api, score } = player
-  const saved: Sidecar = fitToScore(files.sidecar, score.masterBars.length, score.tracks.length)
+  const saved: Sidecar = {
+    ...fitToScore(files.sidecar, score.masterBars.length, score.tracks.length),
+    audioFile: files.audioFile // the recording these points are for, even if it was only found by its name
+  }
 
   let recording: Recording
   let tabTimes: FlatSyncPoint[]

@@ -22,6 +22,10 @@ describe('applyFirstSyncPoints', () => {
     expect(start({}, true, [])).toEqual({ synced: false, times: [0] })
   })
 
+  it("does not put the file's own points on a separately paired recording", () => {
+    expect(start({ audioFile: 'a.mp3' }, true)).toEqual({ synced: false, times: [0] })
+  })
+
   it('does not put the points of a missing paired file on other audio', () => {
     const sidecar = { audioFile: 'gone.mp3', syncPoints: STORED }
     expect(start(sidecar, false)).toEqual({ synced: true, times: [100, 2300] })

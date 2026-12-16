@@ -235,7 +235,7 @@ export async function createPlayer(
     },
     setSyncPoints(points) {
       score.applyFlatSyncPoints(points.length > 0 ? points : tabTempoPoints(score))
-      api.updateSyncPoints()
+      if (api.isReadyForPlayback) api.updateSyncPoints() // before that, loading takes them from the score
     },
     setSpeed(value) {
       speed = value
@@ -288,11 +288,13 @@ export async function createPlayer(
 
 /**
  * Puts the sync points to start with on the score: the stored ones, else the file's own, else the tab's tempo.
- * Returns false for the last. Stored points made for a paired file that is gone do not fit the file's own audio.
+ * Returns false for the last. Stored points made for a paired file that is gone do not fit the file's own audio,
+ * and the file's own points do not fit a paired file.
  */
 export function applyFirstSyncPoints(score: alphaTab.model.Score, sidecar: Sidecar, audioFound: boolean): boolean {
   const pairedFileMissing = sidecar.audioFile !== null && !audioFound
   if (sidecar.syncPoints.length > 0 && !pairedFileMissing) score.applyFlatSyncPoints(sidecar.syncPoints)
+  else if (audioFound) score.applyFlatSyncPoints([])
   const synced = score.exportFlatSyncPoints().length > 0
   if (!synced) score.applyFlatSyncPoints(tabTempoPoints(score))
   return synced
