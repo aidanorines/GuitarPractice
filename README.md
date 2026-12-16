@@ -13,7 +13,8 @@ Everything runs offline, and nothing is uploaded.
 ## Install
 
 Build the installer (see Development), then run `release/GuitarPractice Setup <version>.exe`.
-It installs for your user only, needs no administrator rights, and lets you pick the folder.
+It asks who to install for: keep "Only for me". "Anyone who uses this computer" is greyed out unless the
+installer was started as administrator, and the installer never asks for elevation itself. Then pick the folder.
 
 The installer is unsigned, so Windows SmartScreen will warn that it is from an unknown publisher.
 Choose "More info", then "Run anyway". Uninstalling removes the app only. Your settings,
@@ -23,7 +24,7 @@ tabs, recordings and practice files stay where they are.
 
 1. Press "Choose folder" and pick the folder that holds your Guitar Pro files.
 2. Open a song. A recording with the same name next to the tab (for example `Song.gp5` and `Song.mp3`)
-   is paired automatically. Otherwise press "Pair audio..." and pick an audio file inside the library folder.
+   is paired automatically. Otherwise press "Pair audio…" and pick an audio file inside the library folder.
 3. Press "Set up sync". Use "Tap along" or drag the markers until the tab follows the recording,
    then go back. The bars then follow the recording when you play it.
 4. Drag across bars on the tab to loop them.
@@ -62,3 +63,10 @@ npm run dist        # Windows installer in release/ (unsigned, nothing is publis
 
 If `npm run dev` says the Electron binary is missing after `npm install`, run
 `node node_modules/electron/install.js`.
+
+## Third-party
+
+Uses [alphaTab](https://www.alphatab.net) (MPL-2.0) to draw and play tabs, the Bravura music font (SIL OFL 1.1)
+and the Sonivox soundfont (Apache-2.0). The font and soundfont licence files are inside the installed app, in
+`resources\app.asar` under `out\renderer\font` and `out\renderer\soundfont`. The alphaTab notice is at the top of its script in `out\renderer\assets`. Electron and Chromium licences are in
+the install folder (`LICENSE.electron.txt`, `LICENSES.chromium.html`).
