@@ -139,4 +139,29 @@ describe('debouncedSaver', () => {
     await saver.flush()
     expect(save).toHaveBeenLastCalledWith('b')
   })
+
+  it('saves a failed value again with the next flush', async () => {
+    const save = vi.fn(async (_value: string) => {}).mockRejectedValueOnce(new Error('disk full'))
+    const saver = debouncedSaver(save, 500, vi.fn())
+    saver.schedule('a')
+    await saver.flush()
+    await saver.flush()
+    await saver.flush()
+    expect(save.mock.calls).toEqual([['a'], ['a']])
+  })
+
+  it('does not bring a failed value back once there is a newer one', async () => {
+    let fail = (_error: Error): void => {}
+    const save = vi.fn(async (_value: string) => {})
+    save.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))
+    const saver = debouncedSaver(save, 500, vi.fn())
+    saver.schedule('a')
+    void saver.flush()
+    saver.schedule('b')
+    const flushing = saver.flush() // 'b' now waits for 'a'
+    fail(new Error('disk full'))
+    await flushing
+    await saver.flush()
+    expect(save.mock.calls).toEqual([['a'], ['b']])
+  })
 })

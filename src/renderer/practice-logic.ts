@@ -33,7 +33,10 @@ export function ignoresShortcut(focused: { tagName: string; isContentEditable: b
 
 export interface DebouncedSaver<T> {
   schedule(value: T): void
-  /** Saves a pending value now. Resolves once every save has finished; a failed one goes to onError. */
+  /**
+   * Saves a pending value now. Resolves once every save has finished. A failed one goes to onError and stays
+   * pending, so the next flush tries it again unless there is a newer value.
+   */
   flush(): Promise<void>
 }
 
@@ -43,23 +46,29 @@ export function debouncedSaver<T>(
   onError: (error: unknown) => void
 ): DebouncedSaver<T> {
   let pending: { value: T } | null = null
+  let latest: { value: T } | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   let running: Promise<void> = Promise.resolve()
 
   function flush(): Promise<void> {
     clearTimeout(timer)
     if (pending !== null) {
-      const { value } = pending
+      const saving = pending
       pending = null
       // Chained, so an older save can never land after a newer one.
-      running = running.then(() => save(value)).catch(onError)
+      running = running
+        .then(() => save(saving.value))
+        .catch((error: unknown) => {
+          if (saving === latest) pending = saving
+          onError(error)
+        })
     }
     return running
   }
 
   return {
     schedule(value) {
-      pending = { value }
+      pending = latest = { value }
       clearTimeout(timer)
       timer = setTimeout(() => void flush(), delayMs)
     },
