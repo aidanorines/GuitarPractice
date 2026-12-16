@@ -181,6 +181,7 @@ async function openSong(
   transport.setReady(false)
   transport.setPosition(0, 0, 0)
   player.onPlayingChanged(transport.setPlaying)
+  player.onRecordingError(() => notify("Can't play this recording. Switch to Tab sound or choose another file."))
   api.playerReady.on(() => transport.setReady(true)) // fires at once if it is ready already
   api.playerPositionChanged.on((e) => {
     bar = player.barAt(e.currentTick) ?? bar

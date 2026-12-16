@@ -7,8 +7,6 @@ import { fitToScore, type FlatSyncPoint, type Sidecar } from '../shared/sidecar'
 import { barRangeToTicks, type Loop } from './loop'
 import { countInClicks } from './practice-logic'
 
-export { barRangeToTicks } from './loop'
-
 export interface Player {
   api: alphaTab.AlphaTabApi
   score: alphaTab.model.Score
@@ -32,6 +30,8 @@ export interface Player {
   playPause(): void
   /** Called when playback starts or stops. The count-in counts as playing. */
   onPlayingChanged(listener: (playing: boolean) => void): void
+  /** Called if the recording is in a format that cannot be played, or is damaged. */
+  onRecordingError(listener: () => void): void
   /** The bar played at a tick, or null outside the song or the loop. */
   barAt(tick: number): number | null
   /** The element that plays the recording. Null with Tab sound, or before the player has loaded. */
@@ -71,6 +71,7 @@ export async function createPlayer(
   let countIn = practice.countIn
   let playing = false
   let playingListener: (playing: boolean) => void = () => {}
+  let recordingErrorListener: () => void = () => {}
   let restorePosition: (() => void) | null = null
   let cancelClicks: (() => void) | null = null
   let audioContext: AudioContext | null = null
@@ -132,6 +133,20 @@ export async function createPlayer(
       api.changeTrackSolo([track], soloed.has(track.index))
     }
     applyLoop()
+    const audio = recordingElement() // a new one each time the source changes
+    if (!audio) return
+    audio.addEventListener('ended', onRecordingEnded)
+    audio.addEventListener('error', onRecordingFailed)
+    if (audio.error) recordingErrorListener() // it failed before we listened
+  }
+
+  function onRecordingEnded(): void {
+    const audio = recordingElement()
+    if (playing && audio) afterRecordingEnd(api, audio)
+  }
+
+  function onRecordingFailed(): void {
+    if (!destroyed && recording) recordingErrorListener()
   }
 
   // alphaTab 1.9.0 freezes the page if its count-in is on while a backing track plays: an endless loop in
@@ -278,12 +293,34 @@ export async function createPlayer(
     onPlayingChanged(listener) {
       playingListener = listener
     },
+    onRecordingError(listener) {
+      recordingErrorListener = listener
+    },
     barAt(tick) {
       return api.tickCache?.findBeat(allTracks, tick)?.masterBar.masterBar.index ?? null
     },
     recordingElement,
     destroy
   }
+}
+
+const MIN_LOOP_SECONDS = 0.1
+
+/**
+ * Goes back to the start of the loop, or stops. alphaTab only looks at the position in the tab, so when the
+ * recording ends before the tab or the loop does, it would wait in silence for ever.
+ */
+export function afterRecordingEnd(api: alphaTab.AlphaTabApi, audio: HTMLAudioElement): void {
+  const loopStart = api.isLooping ? api.player?.playbackRange?.startTick : undefined
+  if (loopStart !== undefined) {
+    api.tickPosition = loopStart
+    // If the loop starts at or past the end too, the recording would end again at once, over and over.
+    if (audio.duration - audio.currentTime >= MIN_LOOP_SECONDS) {
+      void audio.play().catch(() => {}) // fails if it is paused right away, which is fine
+      return
+    }
+  }
+  api.stop()
 }
 
 /**

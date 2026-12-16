@@ -8,6 +8,8 @@ import { defaultSidecar, fitToScore, type FlatSyncPoint, type Sidecar } from '..
 const player = vi.hoisted(() => ({
   hasRecording: true,
   onPlayingChanged: () => {},
+  onRecordingError: (listener: () => void) => (player.failRecording = listener),
+  failRecording: () => {},
   setTrackMute: () => {},
   setSyncPoints: vi.fn(),
   destroy: () => {}
@@ -169,4 +171,11 @@ describe('changing the recording', () => {
     await close()
     expect(saveSidecar).not.toHaveBeenCalled()
   })
+})
+
+it('says so when the recording cannot be played', async () => {
+  const close = await open()
+  player.failRecording()
+  expect(root.querySelector('.notice')?.textContent).toBe("Can't play this recording. Switch to Tab sound or choose another file.")
+  await close()
 })

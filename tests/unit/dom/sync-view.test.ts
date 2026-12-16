@@ -18,7 +18,7 @@ let decoding: Promise<void> | undefined
 let tempo = 120
 let setPlaying: (playing: boolean) => void = () => {}
 let playing = false
-const audio = { currentTime: 0, addEventListener: () => {} }
+const audio = { currentTime: 0 }
 const saveSidecar = vi.fn(async (_path: string, _sidecar: Sidecar) => {})
 const onDone = vi.fn()
 const player = {

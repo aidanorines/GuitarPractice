@@ -304,9 +304,6 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
       // Otherwise alphaTab stops where the sync points say the tab ends. While they are still wrong, that can
       // be well before the recording does, with bars left to tap.
       if (api.player) api.player.playbackRange = { startTick: 0, endTick: Number.MAX_SAFE_INTEGER }
-      player.recordingElement()?.addEventListener('ended', () => {
-        if (playing) player.playPause()
-      })
       ready = true
       showState()
     })
