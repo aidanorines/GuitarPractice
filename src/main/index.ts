@@ -1,4 +1,4 @@
-import { app, BrowserWindow, net, protocol } from 'electron'
+import { app, BrowserWindow, Menu, net, protocol } from 'electron'
 import { stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -79,14 +79,24 @@ function createWindow(): void {
   }
 }
 
-app.whenReady().then(() => {
-  registerAppProtocol()
-  registerIpc(() => mainWindow)
-  createWindow()
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+// Every save writes the whole practice file, so two running copies would undo each other's changes.
+if (app.requestSingleInstanceLock()) {
+  app.on('second-instance', () => {
+    if (mainWindow?.isMinimized()) mainWindow.restore()
+    mainWindow?.focus()
   })
-})
+  app.whenReady().then(() => {
+    if (app.isPackaged) Menu.setApplicationMenu(null) // the default menu can reload the page
+    registerAppProtocol()
+    registerIpc(() => mainWindow)
+    createWindow()
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
+  })
+} else {
+  app.quit()
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
