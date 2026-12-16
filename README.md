@@ -25,9 +25,12 @@ tabs, recordings and practice files stay where they are.
 1. Press "Choose folder" and pick the folder that holds your Guitar Pro files.
 2. Open a song. A recording with the same name next to the tab (for example `Song.gp5` and `Song.mp3`)
    is paired automatically. Otherwise press "Pair audio…" and pick an audio file inside the library folder.
-3. Press "Set up sync". Use "Tap along" or drag the markers until the tab follows the recording,
-   then go back. The bars then follow the recording when you play it.
-4. Drag across bars on the tab to loop them.
+   If it is the wrong recording, "Change audio…" picks another one.
+3. Press "Set up sync", then "Guess from tab tempo" to place a marker for each bar. Use "Tap along" or drag
+   the markers until the tab follows the recording, then go back.
+4. Choose "Recording" at the bottom of the song screen. It starts on "Tab sound", the built-in sound.
+   The bars now follow the recording when you play it.
+5. Drag across bars on the tab to loop them.
 
 Keyboard shortcuts, song screen:
 
@@ -44,6 +47,8 @@ Sync screen: Space plays or pauses, T taps a bar while tapping, Left and Right n
 
 Your choices for a song (paired recording, sync markers, speed, loop, muted tracks) go in
 `<name>.practice.json` next to the tab. The app never changes your Guitar Pro or audio files.
+Tabs with the same name in one folder, such as `Song.gp` and `Song.gp5`, share one practice file.
+Give one of them another name if they need their own sync markers and settings.
 A practice file it cannot read is copied to `<name>.practice.json.bak` before it is replaced.
 The chosen library folder and a scan cache are kept in the app's user-data folder under `%APPDATA%`.
 

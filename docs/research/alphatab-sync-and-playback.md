@@ -79,9 +79,13 @@ This is the editor in the alphaTab Playground: drag markers on a waveform, auto-
 ## Sync screen findings (Task 7, 2026-12-15, alphaTab 1.9.0)
 - **Per-bar times** come from running `MidiFileGenerator` on the score and walking `tickLookup.masterBars` (playing order, with `tempoChanges`). It works in Node, and matches the `synthTime` values of `generateSyncPoints`.
 - **`generateSyncPoints(score)` also sorts.** It returns the applied points in playing order with tab time (`synthTime`) and audio time (`syncTime`), so sparse or mid-bar points from Guitar Pro 8 can be interpolated to one per bar.
-- **Playback stops where the sync points say the tab ends**, even if the recording goes on. The sync screen sets `api.player.playbackRange` to an end that is never reached, and pauses on the audio element's `ended` event.
+- **Playback stops where the sync points say the tab ends**, even if the recording goes on. The sync screen sets `api.player.playbackRange` to an end that is never reached.
+- **If the recording ends before the tab, playback hangs**: `checkForFinish` looks only at the tab position. `player.ts` handles the audio element's `ended` event: it goes back to the loop start, or stops. A loop that starts past the end of the recording stops too; pressing Play again then plays the recording from 0:00, because Chromium rewinds an ended element.
 - **Pausing seeks to the start of the current beat, the first time that beat plays.** Pausing in the second pass of a repeat therefore jumps back to the first pass. `player.ts` goes back to the remembered position after every pause, in both modes. `updateSyncPoints()` seeks too, to stay on the same tick, and the sync screen undoes that itself.
 - `OfflineAudioContext(1, 1, 22050).decodeAudioData` decodes without opening a sound device. A 30-minute recording drew correctly on a 32767 px wide canvas.
+
+## Closing the window (final fixes, 2026-12-15, Electron 45)
+- Chromium ignores `window.close()` while a `beforeunload` event is still being handled, microtasks included. Call it from a timer.
 
 ## Open questions before the spike (answered above)
 1. Does backing-track mode keep pitch when `playbackSpeed` is below 1? Chromium's `<audio>` keeps pitch by default (`preservesPitch`), so it probably does. **Fallback:** `EnabledExternalMedia` with our own `<audio>` element and `preservesPitch = true`.
