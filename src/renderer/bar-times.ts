@@ -2,18 +2,27 @@
 
 import * as alphaTab from '@coderline/alphatab'
 import type { FlatSyncPoint } from '../shared/sidecar'
+import type { Loop } from './loop'
 
 const TICKS_PER_QUARTER = 960 // alphaTab's MidiUtils.QuarterTime, which it does not export
 
-/** When each bar starts in the tab's own tempo. In playing order: a repeated bar is listed each time it plays. */
-export function barTimes(score: alphaTab.model.Score): FlatSyncPoint[] {
+export interface PlayedBars {
+  /** When each bar starts in the tab's own tempo. In playing order: a repeated bar is listed each time it plays. */
+  bars: FlatSyncPoint[]
+  /** The tempo each of `bars` starts with. */
+  startTempos: number[]
+  endMs: number
+}
+
+export function playedBars(score: alphaTab.model.Score): PlayedBars {
   const handler = new alphaTab.midi.AlphaSynthMidiFileHandler(new alphaTab.midi.MidiFile())
   const generator = new alphaTab.midi.MidiFileGenerator(score, null, handler)
   generator.generate()
+  const { masterBars } = generator.tickLookup
 
   const timesPlayed = new Map<number, number>()
   let millisecondOffset = 0
-  return generator.tickLookup.masterBars.map(({ masterBar, start, end, tempoChanges }) => {
+  const bars = masterBars.map(({ masterBar, start, end, tempoChanges }) => {
     const barIndex = masterBar.index
     const barOccurence = timesPlayed.get(barIndex) ?? 0
     timesPlayed.set(barIndex, barOccurence + 1)
@@ -24,6 +33,25 @@ export function barTimes(score: alphaTab.model.Score): FlatSyncPoint[] {
     })
     return point
   })
+  return { bars, startTempos: masterBars.map((bar) => bar.tempoChanges[0].tempo), endMs: millisecondOffset }
+}
+
+export function barTimes(score: alphaTab.model.Score): FlatSyncPoint[] {
+  return playedBars(score).bars
+}
+
+/** The bar playing at `ms`. */
+export function barAtTime({ bars }: PlayedBars, ms: number): number {
+  return (bars.findLast((bar) => bar.millisecondOffset <= ms) ?? bars[0]).barIndex
+}
+
+/** When a loop starts and ends the first time its bars play. Null for bars that never do. */
+export function loopTimes({ bars, endMs }: PlayedBars, loop: Loop): { startMs: number; endMs: number } | null {
+  const start = bars.find((bar) => bar.barIndex === loop.startBar)
+  const last = bars.findIndex((bar) => bar.barIndex === loop.endBar)
+  if (!start || last === -1) return null
+  const end = bars[last + 1]?.millisecondOffset ?? endMs
+  return end > start.millisecondOffset ? { startMs: start.millisecondOffset, endMs: end } : null
 }
 
 /**

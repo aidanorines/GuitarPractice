@@ -37,6 +37,18 @@ export function resolveGpPath(root: string, gpPath: unknown): string {
   return resolved
 }
 
+/** True if Windows accepts `<name>.gp` as a file name that stays in its folder. */
+export function isFileStem(name: unknown): name is string {
+  return (
+    typeof name === 'string' &&
+    name.length <= 150 &&
+    name.trim() === name &&
+    name !== '' &&
+    !/[<>:"/\\|?*\u0000-\u001f]/.test(name) &&
+    !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)
+  )
+}
+
 /** `<folder>/<name>.practice.json` for the tab `<folder>/<name>.<ext>`. */
 export function sidecarPathFor(gpPath: string): string {
   const stem = path.basename(gpPath, path.extname(gpPath))

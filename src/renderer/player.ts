@@ -3,7 +3,8 @@
 // changing the source swaps its player underneath and the settings are applied again once that is ready.
 
 import * as alphaTab from '@coderline/alphatab'
-import { fitToScore, type FlatSyncPoint, type Sidecar } from '../shared/sidecar'
+import { endPoint, fitToScore, type FlatSyncPoint, type Sidecar } from '../shared/sidecar'
+import { playedBars, type PlayedBars } from './bar-times'
 import { barRangeToTicks, type Loop } from './loop'
 import { countInClicks } from './practice-logic'
 
@@ -14,8 +15,10 @@ export interface Player {
   sidecar: Sidecar
   /** True if audio was passed in, or the file has its own (Guitar Pro 8). */
   hasRecording: boolean
-  /** False if there were no sync points to use, so the recording just follows the tab's own tempo. */
-  synced: boolean
+  /** False if there are no sync points to use, so the recording just follows the tab's own tempo. */
+  readonly synced: boolean
+  /** The bars in playing order, in song time. */
+  played: PlayedBars
   /** 'recording' needs hasRecording and is ignored without it. */
   setSource(source: 'recording' | 'tab'): void
   /** An empty list means "not synced": the recording then follows the tab's own tempo from 0:00. */
@@ -26,6 +29,10 @@ export interface Player {
   setTrackMute(index: number, muted: boolean): void
   setTrackSolo(index: number, solo: boolean): void
   showTrack(index: number): void
+  /** Shows only these bars, or with null the whole song. Playback goes on as it was. */
+  showBars(bars: Loop | null): void
+  /** Goes to a time in the song. Inside a loop it stays in the loop. */
+  seek(ms: number): void
   /** Use this instead of api.playPause(), which knows nothing about the count-in before a recording. */
   playPause(): void
   /** Called when playback starts or stops. The count-in counts as playing. */
@@ -40,6 +47,10 @@ export interface Player {
 }
 
 const { PlayerMode } = alphaTab
+
+// At alphaTab's normal volume, tabs play about 12 dB quieter than recordings.
+// shortcut: a fixed boost, measured on tabs with 2-4 guitars; add a volume control if fuller scores distort.
+const TAB_SOUND_VOLUME = 3
 
 /** Renders into `el`, whose parent must be the element that scrolls. Rejects if the file is not a readable score. */
 export async function createPlayer(
@@ -63,7 +74,7 @@ export async function createPlayer(
     score.backingTrack.rawAudioFile = audio
   }
   const hasRecording = (score.backingTrack?.rawAudioFile?.length ?? 0) > 0
-  const synced = applyFirstSyncPoints(score, fitted, audio !== null)
+  let synced = applyFirstSyncPoints(score, fitted, audio !== null)
 
   let recording = hasRecording && practice.source === 'recording'
   let speed = practice.speed
@@ -73,6 +84,8 @@ export async function createPlayer(
   let playingListener: (playing: boolean) => void = () => {}
   let recordingErrorListener: () => void = () => {}
   let restorePosition: (() => void) | null = null
+  let scrollAfterSeek = false
+  let recordingEndMs = endPoint(fitted.syncPoints)?.millisecondOffset ?? Infinity
   let cancelClicks: (() => void) | null = null
   let audioContext: AudioContext | null = null
   let destroyed = false
@@ -91,6 +104,20 @@ export async function createPlayer(
       restorePosition = null
     }
     setPlaying(e.state === alphaTab.synth.PlayerState.Playing)
+  })
+  // alphaTab stops its clock just short of the end of a section, so it would let the recording play on.
+  api.playerPositionChanged.on((e) => {
+    if (e.isSeek) return // the recording is not there yet
+    const audio = recordingElement()
+    if (playing && audio && audio.currentTime * 1000 >= recordingEndMs) afterRecordingEnd(api, audio)
+  })
+  // alphaTab only scrolls to the cursor while it plays, and it moves the cursor a little after this event.
+  api.playerPositionChanged.on((e) => {
+    if (!e.isSeek || !scrollAfterSeek) return
+    scrollAfterSeek = false
+    setTimeout(() => {
+      if (!destroyed) api.scrollToCursor()
+    }, 50)
   })
   // alphaTab rewinds to the start right after it reports ready, so wait for that to finish.
   api.playerReady.on(() => queueMicrotask(applyToPlayer))
@@ -128,6 +155,7 @@ export async function createPlayer(
 
   function applyToPlayer(): void {
     if (destroyed) return
+    api.masterVolume = recording ? 1 : TAB_SOUND_VOLUME
     for (const track of score.tracks) {
       api.changeTrackMute([track], muted.has(track.index))
       api.changeTrackSolo([track], soloed.has(track.index))
@@ -235,13 +263,17 @@ export async function createPlayer(
     score,
     sidecar: fitted,
     hasRecording,
-    synced,
+    get synced() {
+      return synced
+    },
+    played: playedBars(score),
     setSource(source) {
       const wantsRecording = source === 'recording'
       if (wantsRecording === recording || (wantsRecording && !hasRecording)) return
       cancelClicks?.()
       recording = wantsRecording
       applyCountIn() // before the swap, so a backing track never sees a count-in
+      api.masterVolume = 1 // also before it: a recording throws above 1
       const url = takeRecordingUrl()
       settings.player.playerMode = playerMode()
       api.updateSettings()
@@ -249,6 +281,8 @@ export async function createPlayer(
       setPlaying(false)
     },
     setSyncPoints(points) {
+      synced = points.length > 0
+      recordingEndMs = endPoint(points)?.millisecondOffset ?? Infinity
       score.applyFlatSyncPoints(points.length > 0 ? points : tabTempoPoints(score))
       if (api.isReadyForPlayback) api.updateSyncPoints() // before that, loading takes them from the score
     },
@@ -276,6 +310,16 @@ export async function createPlayer(
     },
     showTrack(index) {
       api.renderTracks([score.tracks[index]])
+    },
+    showBars(bars) {
+      settings.display.startBar = bars ? bars.startBar + 1 : 1
+      settings.display.barCount = bars ? bars.endBar - bars.startBar + 1 : -1
+      api.updateSettings()
+      api.render()
+    },
+    seek(ms) {
+      scrollAfterSeek = true
+      api.timePosition = ms / speed // alphaTab's times stretch as the speed drops
     },
     playPause() {
       if (cancelClicks) {
@@ -308,7 +352,7 @@ const MIN_LOOP_SECONDS = 0.1
 
 /**
  * Goes back to the start of the loop, or stops. alphaTab only looks at the position in the tab, so when the
- * recording ends before the tab or the loop does, it would wait in silence for ever.
+ * recording ends before the tab or the loop does, it would wait in silence for ever. Also for the end of a section.
  */
 export function afterRecordingEnd(api: alphaTab.AlphaTabApi, audio: HTMLAudioElement): void {
   const loopStart = api.isLooping ? api.player?.playbackRange?.startTick : undefined

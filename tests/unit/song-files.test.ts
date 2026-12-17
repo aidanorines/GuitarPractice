@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { attachAudio, loadSong, saveSidecarFor } from '../../src/main/song-files'
-import { defaultSidecar, parseSidecar, serializeSidecar } from '../../src/shared/sidecar'
+import { attachAudio, createSection, loadSong, saveSidecarFor } from '../../src/main/song-files'
+import { defaultSidecar, parseSidecar, serializeSidecar, type Sidecar } from '../../src/shared/sidecar'
 
 const OUTSIDE = 'Path is outside the library folder'
 
@@ -26,6 +26,42 @@ describe('song files', () => {
   afterEach(async () => {
     await rm(root, { recursive: true, force: true })
     await rm(outside, { recursive: true, force: true })
+  })
+
+  describe('createSection', () => {
+    const ZIP = new Uint8Array([0x50, 0x4b, 3, 4, 9])
+    const section: Sidecar = { ...defaultSidecar(), audioFile: 'Song.mp3', syncPoints: [{ barIndex: 0, barPosition: 0, barOccurence: 0, millisecondOffset: 500 }] }
+    const files = async (): Promise<string[]> => (await readdir(path.join(root, 'Band'))).sort()
+
+    it('writes the tab and its practice file next to the song', async () => {
+      const gpPath = path.join(root, 'Band', 'Song – bars 1–4.gp')
+      expect(await createSection(root, gp, 'Song – bars 1–4', ZIP, section)).toEqual({ gpPath })
+      expect(new Uint8Array(await readFile(gpPath))).toEqual(ZIP)
+      expect(parseSidecar(await readFile(gpPath.replace(/gp$/, 'practice.json'), 'utf8')).sidecar).toEqual(section)
+      expect(await files()).toEqual(['Song – bars 1–4.gp', 'Song – bars 1–4.practice.json', 'Song.gp5'])
+      expect([...(await readFile(gp))]).toEqual([1, 2, 3])
+    })
+
+    it.each(['Riff.gp', 'riff.GP5', 'Riff.mp3', 'Riff.practice.json'])('never takes the name of %s', async (existing) => {
+      await writeFile(path.join(root, 'Band', existing), 'mine')
+      expect(await createSection(root, gp, 'Riff', ZIP, section)).toEqual({ rejected: 'name-taken' })
+      expect(await files()).toEqual([existing, 'Song.gp5'].sort())
+      expect(await readFile(path.join(root, 'Band', existing), 'utf8')).toBe('mine')
+    })
+
+    it.each(['', ' Riff', 'Riff ', '../Riff', 'a\\b', 'a:b', 'a?', 'CON', 'nul.x', 'x'.repeat(151), 7, null])('refuses the name %j', async (name) => {
+      expect(await createSection(root, gp, name, ZIP, section)).toEqual({ rejected: 'bad-name' })
+      expect(await files()).toEqual(['Song.gp5'])
+    })
+
+    it('refuses songs outside the library, other bytes, and audio outside the library', async () => {
+      await expect(createSection(root, path.join(outside, 'Song.gp'), 'Riff', ZIP, section)).rejects.toThrow(OUTSIDE)
+      await expect(createSection(root, gp, 'Riff', new Uint8Array([1, 2, 3, 4]), section)).rejects.toThrow('Not a Guitar Pro file')
+      await expect(createSection(root, gp, 'Riff', 'PK', section)).rejects.toThrow('Not a Guitar Pro file')
+      await expect(createSection(root, gp, 'Riff', ZIP, { ...section, audioFile: '../../x.mp3' })).rejects.toThrow(OUTSIDE)
+      await expect(createSection(root, gp, 'Riff', ZIP, 'nonsense')).rejects.toThrow('Invalid sidecar data')
+      expect(await files()).toEqual(['Song.gp5'])
+    })
   })
 
   describe('loadSong', () => {

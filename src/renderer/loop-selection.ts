@@ -1,5 +1,5 @@
 // Choosing a loop with the mouse, and drawing it over the tab. Drag across bars to loop them. Click
-// outside the loop to clear it.
+// outside the loop to clear it. `actions` is shown below the end of the loop.
 
 import type { AlphaTabApi, model } from '@coderline/alphatab'
 import { el } from './dom'
@@ -16,10 +16,15 @@ export function createLoopSelection(
   api: AlphaTabApi,
   score: HTMLElement,
   viewport: HTMLElement,
+  actions: HTMLElement,
   onChange: (loop: Loop | null) => void
 ): LoopSelection {
   const overlay = el('div', 'loop-overlay')
-  score.append(overlay)
+  actions.classList.add('loop-actions')
+  actions.hidden = true
+  score.append(overlay, actions)
+  // Not a click on the tab underneath, which would clear the loop or start another.
+  for (const type of ['mousedown', 'mouseup', 'click']) actions.addEventListener(type, (event) => event.stopPropagation())
 
   let shown: Loop | null = null
   let drag: { from: model.Beat; to: model.Beat; moved: boolean } | null = null
@@ -38,6 +43,15 @@ export function createLoopSelection(
       boxes.push(box)
     }
     overlay.replaceChildren(...boxes)
+    placeActions(boxes.at(-1))
+  }
+
+  function placeActions(lastBar: HTMLElement | undefined): void {
+    actions.hidden = lastBar === undefined || drag !== null
+    if (!lastBar || actions.hidden) return
+    const left = Math.min(parseFloat(lastBar.style.left), score.clientWidth - actions.offsetWidth)
+    actions.style.left = `${Math.max(0, left)}px`
+    actions.style.top = `${parseFloat(lastBar.style.top) + parseFloat(lastBar.style.height) + 4}px`
   }
 
   // Bars move when the window is resized or another track is shown.

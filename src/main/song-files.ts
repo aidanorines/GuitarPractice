@@ -3,13 +3,13 @@
 // before any disk access.
 
 import { randomBytes } from 'node:crypto'
-import { copyFile, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { copyFile, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { PickedAudio, SongFiles } from '../shared/api'
-import { AUDIO_EXTENSIONS } from '../shared/formats'
+import type { PickedAudio, SectionResult, SongFiles } from '../shared/api'
+import { AUDIO_EXTENSIONS, GP_EXTENSIONS } from '../shared/formats'
 import { defaultSidecar, parseSidecar, serializeSidecar, type Sidecar } from '../shared/sidecar'
 import { locateAudio } from './library'
-import { assertInside, isInside, resolveGpPath, SIDECAR_SUFFIX, sidecarPathFor } from './paths'
+import { assertInside, isFileStem, isInside, resolveGpPath, SIDECAR_SUFFIX, sidecarPathFor } from './paths'
 
 export async function loadSong(root: string, gpPath: unknown): Promise<SongFiles> {
   const gp = resolveGpPath(root, gpPath)
@@ -32,13 +32,50 @@ function audioFileFor(gp: string, audioPath: string): string {
   return path.relative(path.dirname(gp), audioPath).split(path.sep).join('/')
 }
 
-/** Saves a sidecar sent by the renderer. The data is untrusted, so it is normalised before writing. */
+/** Saves a sidecar sent by the renderer. */
 export async function saveSidecarFor(root: string, gpPath: unknown, data: unknown): Promise<void> {
   const gp = resolveGpPath(root, gpPath)
+  await writeSidecarSafe(sidecarPathFor(gp), checkedSidecar(root, gp, data))
+}
+
+/** The data is untrusted, so it is normalised before writing. */
+function checkedSidecar(root: string, gp: string, data: unknown): Sidecar {
   const { sidecar, corrupt } = parseSidecar(JSON.stringify(data))
   if (corrupt) throw new Error('Invalid sidecar data') // never replace a good sidecar with defaults
   if (sidecar.audioFile !== null) assertInside(root, path.resolve(path.dirname(gp), sidecar.audioFile))
-  await writeSidecarSafe(sidecarPathFor(gp), sidecar)
+  return sidecar
+}
+
+/**
+ * Writes part of a song as a tab of its own, next to the song. A name is taken if any tab, recording or practice
+ * file has it, because files with the same name belong together.
+ */
+export async function createSection(
+  root: string,
+  songPath: unknown,
+  name: unknown,
+  bytes: unknown,
+  data: unknown
+): Promise<SectionResult> {
+  const folder = path.dirname(resolveGpPath(root, songPath))
+  if (!isFileStem(name)) return { rejected: 'bad-name' }
+  const isZip = bytes instanceof Uint8Array && Buffer.from(bytes.subarray(0, 4)).toString('latin1') === 'PK\x03\x04'
+  if (!isZip) throw new Error('Not a Guitar Pro file')
+
+  const gp = resolveGpPath(root, path.join(folder, `${name}.gp`))
+  const sidecar = checkedSidecar(root, gp, data)
+  const related = [...GP_EXTENSIONS, ...AUDIO_EXTENSIONS, SIDECAR_SUFFIX].map((ending) => (name + ending).toLowerCase())
+  if ((await readdir(folder)).some((file) => related.includes(file.toLowerCase()))) return { rejected: 'name-taken' }
+
+  try {
+    await writeFile(gp, bytes, { flag: 'wx' })
+    await writeSidecarSafe(sidecarPathFor(gp), sidecar)
+  } catch (error) {
+    // Leaves no half-written section, but a file that has appeared since is not ours to remove.
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') await rm(gp, { force: true })
+    throw error
+  }
+  return { gpPath: gp }
 }
 
 export type AttachResult = PickedAudio | { rejected: 'outside-library' | 'not-audio' }

@@ -12,6 +12,7 @@ const player = vi.hoisted(() => ({
   failRecording: () => {},
   setTrackMute: () => {},
   setSyncPoints: vi.fn(),
+  played: { bars: [0, 1, 2, 3].map((barIndex) => ({ barIndex, barPosition: 0, barOccurence: 0, millisecondOffset: barIndex * 2000 })), startTempos: [], endMs: 8000 },
   destroy: () => {}
 }))
 vi.mock('../../../src/renderer/player', () => ({

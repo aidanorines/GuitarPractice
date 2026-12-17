@@ -25,6 +25,11 @@ export interface Sidecar {
   practice: PracticeState
 }
 
+/** Where the recording of a section ends. Only a section has such a point, at the very end of its last bar. */
+export function endPoint(points: FlatSyncPoint[]): FlatSyncPoint | undefined {
+  return points.find((point) => point.barPosition === 1)
+}
+
 export const MIN_SPEED = 0.5
 export const MAX_SPEED = 1
 export const SPEED_STEP = 0.05

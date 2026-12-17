@@ -348,6 +348,86 @@ body {
   background: rgba(64, 64, 255, 0.12);
 }
 
+/* Over the tab as well, but these can be clicked. */
+.loop-actions {
+  position: absolute;
+  z-index: 1001; /* alphaTab's cursors are at 1000 */
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.loop-actions[hidden],
+.seek-loop[hidden] {
+  display: none;
+}
+
+/* Seek slider. seek-bar.ts knows the width of the thumb. */
+.seek {
+  padding: 6px 16px 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.seek-track {
+  position: relative;
+}
+
+.seek + .transport {
+  border-top: none;
+}
+
+.seek-slider {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(var(--border), var(--border)) center / 100% 4px no-repeat;
+  cursor: pointer;
+}
+
+.seek-slider::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  appearance: none;
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+.seek-slider:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.seek-loop {
+  position: absolute;
+  top: 0;
+  height: 20px;
+  background: rgba(64, 64, 255, 0.18);
+  border-radius: 3px;
+}
+
+.section-label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.section-name {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font: inherit;
+}
+
 /* alphaTab draws the cursors itself but leaves the styling to us. */
 .at-cursor-bar {
   background: rgba(255, 242, 0, 0.25);

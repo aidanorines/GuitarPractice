@@ -7,6 +7,8 @@ Everything runs offline, and nothing is uploaded.
 - Library of the Guitar Pro files in a folder (and its subfolders): `.gp`, `.gp3`, `.gp4`, `.gp5`, `.gpx`
 - Tab view with per-track mute and solo
 - Slow-down from 100% to 50% in 5% steps, loop any bars, optional count-in
+- Slider to jump anywhere in the song, for the tab sound and recordings
+- Focus on a few bars, or save them as a tab of their own
 - Play the tab sound or a recording (`.mp3`, `.m4a`, `.wav`, `.flac`, `.ogg`)
 - Sync screen to line the tab's bars up with the recording
 
@@ -30,7 +32,11 @@ tabs, recordings and practice files stay where they are.
    the markers until the tab follows the recording, then go back.
 4. Choose "Recording" at the bottom of the song screen. It starts on "Tab sound", the built-in sound.
    The bars now follow the recording when you play it.
-5. Drag across bars on the tab to loop them.
+5. Drag across bars on the tab to loop them. Two buttons appear next to the loop:
+   - "Focus" shows only those bars. "Show whole song" or Esc brings the rest back.
+   - "Save as new tab…" saves them as a new Guitar Pro file next to the song. If the song is synced, the new tab
+     plays its part of the same recording, so keep the recording where it is. A slide or tie that leaves the
+     section is cut off.
 
 Keyboard shortcuts, song screen:
 
@@ -39,14 +45,15 @@ Keyboard shortcuts, song screen:
 | Space | Play or pause |
 | Up / Down | Speed up or down by 5% |
 | L | Loop on or off (the bar at the cursor, or the last loop) |
-| Esc | Clear the loop |
+| Esc | Leave Focus, then clear the loop |
 
 Sync screen: Space plays or pauses, T taps a bar while tapping, Left and Right nudge the focused marker.
 
 ## What it saves
 
 Your choices for a song (paired recording, sync markers, speed, loop, muted tracks) go in
-`<name>.practice.json` next to the tab. The app never changes your Guitar Pro or audio files.
+`<name>.practice.json` next to the tab. The app never changes your Guitar Pro or audio files;
+"Save as new tab…" only adds new ones, and never replaces a file.
 Tabs with the same name in one folder, such as `Song.gp` and `Song.gp5`, share one practice file.
 Give one of them another name if they need their own sync markers and settings.
 A practice file it cannot read is copied to `<name>.practice.json.bak` before it is replaced.

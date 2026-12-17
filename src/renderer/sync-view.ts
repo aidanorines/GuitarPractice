@@ -2,7 +2,7 @@
 // Moving markers, tapping or guessing changes the song's sync points, which are applied and saved at once.
 
 import type { SongFiles } from '../shared/api'
-import { fitToScore, MAX_SPEED, MIN_SPEED, SPEED_STEP, type FlatSyncPoint, type Sidecar } from '../shared/sidecar'
+import { endPoint, fitToScore, MAX_SPEED, MIN_SPEED, SPEED_STEP, type FlatSyncPoint, type Sidecar } from '../shared/sidecar'
 import { applyTaps, guessFromTempo, moveMarker } from '../shared/tap'
 import { barTimes, onePerBar, wholeMs } from './bar-times'
 import { button, el, errorText, fileName, messagePanel } from './dom'
@@ -101,7 +101,11 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
 
   // Only for this screen. The user's own practice settings are in `saved`.
   const practice = { ...files.sidecar.practice, source: 'recording' as const, speed: 1, loop: null, countIn: false }
-  const player = await createPlayer(scoreElement, files.gp, files.audio, { ...files.sidecar, practice })
+  // A section saved as a tab of its own ends in the middle of its recording. Here it plays on, or a wrong end
+  // would stop the tapping.
+  const end = endPoint(files.sidecar.syncPoints)
+  const syncPoints = files.sidecar.syncPoints.filter((point) => point !== end)
+  const player = await createPlayer(scoreElement, files.gp, files.audio, { ...files.sidecar, syncPoints, practice })
   const { api, score } = player
   const saved: Sidecar = {
     ...fitToScore(files.sidecar, score.masterBars.length, score.tracks.length),
@@ -132,6 +136,7 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
   }
 
   title.textContent = `Sync setup · ${score.title || fileName(gpPath)}`
+  const lastBarMs = end && points.length > 0 ? Math.max(1, end.millisecondOffset - points[points.length - 1].millisecondOffset) : 1
   const pixelsPerMs = pixelsPerSecond(recording.seconds) / 1000
   let selected = 0
   let dragged: FlatSyncPoint[] | null = null
@@ -203,6 +208,11 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
     return index === 0 && isPlainGuess() ? guessAt(ms) : wholeMs(moveMarker(points, index, ms))
   }
 
+  /** The end stays as far from the last bar as it was. */
+  function withEnd(bars: FlatSyncPoint[]): FlatSyncPoint[] {
+    return end ? [...bars, { ...end, millisecondOffset: bars[bars.length - 1].millisecondOffset + lastBarMs }] : bars
+  }
+
   function commit(next: FlatSyncPoint[]): void {
     points = next
     dragged = null
@@ -211,7 +221,7 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
     const position = audio?.currentTime ?? 0
     player.setSyncPoints(points)
     if (audio) audio.currentTime = position
-    saver.schedule({ ...saved, syncPoints: points })
+    saver.schedule({ ...saved, syncPoints: withEnd(points) })
     showState()
   }
 
@@ -313,6 +323,8 @@ async function openSync(view: HTMLElement, gpPath: string, files: SongFiles, onD
   notify(files.corrupt ? "This song's saved settings can't be read. Your next change keeps the old file as a .bak copy." : '')
   toolbar.hidden = false
   showState()
+  // A section can start anywhere in its recording.
+  if (points.length > 0) scroller.scrollLeft = points[0].millisecondOffset * pixelsPerMs - 40
   document.addEventListener('keydown', onKeyDown)
   view.addEventListener('click', onClick)
 

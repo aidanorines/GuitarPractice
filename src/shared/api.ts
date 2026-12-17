@@ -11,6 +11,9 @@ export interface PickedAudio {
   syncFromOtherFile: boolean
 }
 
+/** Why a section could not be saved under the name the user gave it. */
+export type SectionResult = { gpPath: string } | { rejected: 'bad-name' | 'name-taken' }
+
 export interface SongFiles {
   gp: Uint8Array
   /** Null when the song has none, or its audio lies outside the library folder. */
@@ -31,4 +34,6 @@ export interface Api {
   saveSidecar(gpPath: string, s: Sidecar): Promise<void>
   /** Opens a file dialog and saves the choice. Null if the user cancels or the file is refused. */
   chooseAudio(gpPath: string): Promise<PickedAudio | null>
+  /** Writes `<name>.gp` and its practice file next to the song. Never replaces a file. */
+  createSection(gpPath: string, name: string, gp: Uint8Array, s: Sidecar): Promise<SectionResult>
 }

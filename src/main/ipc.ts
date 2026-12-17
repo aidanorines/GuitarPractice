@@ -8,7 +8,7 @@ import { scanLibrary } from './library'
 import { resolveGpPath } from './paths'
 import { isTrustedRendererUrl } from './sender'
 import { loadSettings, saveSettings } from './settings'
-import { attachAudio, loadSong, saveSidecarFor } from './song-files'
+import { attachAudio, createSection, loadSong, saveSidecarFor } from './song-files'
 
 // The renderer reaches the Vite dev server only when running unpackaged.
 const devServerUrl = (): string | undefined => (app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'])
@@ -60,6 +60,10 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   handle('song:read', async (_window, gpPath) => loadSong(await libraryRoot(), gpPath))
 
   handle('song:saveSidecar', async (_window, gpPath, sidecar) => saveSidecarFor(await libraryRoot(), gpPath, sidecar))
+
+  handle('song:createSection', async (_window, gpPath, name, gp, sidecar) =>
+    createSection(await libraryRoot(), gpPath, name, gp, sidecar)
+  )
 
   handle('song:chooseAudio', async (window, gpPath) => {
     const root = await libraryRoot()

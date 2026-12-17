@@ -302,3 +302,25 @@ describe('barLabel', () => {
     expect([0, 1, 2, 3, 10, 20].map(label)).toEqual(['Bar 5', 'Bar 5 (2nd)', 'Bar 5 (3rd)', 'Bar 5 (4th)', 'Bar 5 (11th)', 'Bar 5 (21st)'])
   })
 })
+
+it('keeps the end of a section as far from its last bar as it was', async () => {
+  const point = (barIndex: number, barOccurence: number, millisecondOffset: number, barPosition = 0) => ({ barIndex, barPosition, barOccurence, millisecondOffset })
+  const syncPoints = [point(0, 0, 1000), point(1, 0, 3000), point(0, 1, 5000), point(1, 1, 7000), point(1, 1, 8500, 1)]
+  createPlayer.mockImplementationOnce(async () => {
+    const score = alphaTab.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\ro 3.3.4*4 | \\rc 2 3.3.4*4')
+    score.applyFlatSyncPoints(syncPoints)
+    const event = { on: (listener: () => void) => listener() }
+    const silent = { on: () => {} }
+    return { ...player, synced: true, api: { playerReady: event, playerPositionChanged: silent, error: silent, player: null }, score } as unknown as Player
+  })
+  const close = await open({ sidecar: { ...defaultSidecar(), audioFile: 'Song.mp3', syncPoints } })
+  const markers = root.querySelectorAll<HTMLElement>('.marker')
+  expect(markers).toHaveLength(4)
+  markers[3].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  await close()
+  const saved = saveSidecar.mock.calls.at(-1)![1].syncPoints
+  expect(saved.map((p) => p.millisecondOffset)).toEqual([1000, 3000, 5000, 7010, 8510])
+  expect(saved.at(-1)).toMatchObject({ barIndex: 1, barOccurence: 1, barPosition: 1 })
+  expect(player.setSyncPoints).toHaveBeenLastCalledWith(saved.slice(0, 4)) // here the recording plays on
+  expect(createPlayer.mock.lastCall![3].syncPoints).toHaveLength(4)
+})
